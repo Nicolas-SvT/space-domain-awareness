@@ -3,8 +3,11 @@ import { asset } from './catalog.ts';
 import { RE_KM, latLonToThree } from './coords.ts';
 
 const earthVertex = /* glsl */ `
+attribute vec4 tangent;
 varying vec2 vUv;
 varying vec3 vNormal;
+varying vec3 vTangent;
+varying vec3 vBitangent;
 varying vec3 vWorld;
 #include <common>
 #include <logdepthbuf_pars_vertex>
@@ -13,6 +16,9 @@ void main() {
   vec4 world = modelMatrix * vec4(position, 1.0);
   vWorld = world.xyz;
   vNormal = normalize(mat3(modelMatrix) * normal);
+  vec3 t = normalize(mat3(modelMatrix) * tangent.xyz);
+  vTangent = t;
+  vBitangent = normalize(cross(vNormal, t) * tangent.w);
   gl_Position = projectionMatrix * viewMatrix * world;
   #include <logdepthbuf_vertex>
 }
@@ -22,29 +28,36 @@ const earthFragment = /* glsl */ `
 uniform sampler2D dayMap;
 uniform sampler2D nightMap;
 uniform sampler2D specMap;
+uniform sampler2D normalMap;
 uniform vec3 sunDirection;
 varying vec2 vUv;
 varying vec3 vNormal;
+varying vec3 vTangent;
+varying vec3 vBitangent;
 varying vec3 vWorld;
 #include <common>
 #include <logdepthbuf_pars_fragment>
 void main() {
-  vec3 n = normalize(vNormal);
+  float specMask = texture2D(specMap, vUv).r;
+  float land = 1.0 - smoothstep(0.25, 0.72, specMask);
+  vec3 tn = texture2D(normalMap, vUv).xyz * 2.0 - 1.0;
+  tn.xy *= 0.42 * land;
+  vec3 n = normalize(vTangent * tn.x + vBitangent * tn.y + vNormal * tn.z);
   vec3 sun = normalize(sunDirection);
   float ndotl = dot(n, sun);
-  float terminator = smoothstep(-0.08, 0.22, ndotl);
+  float terminator = smoothstep(-0.06, 0.2, ndotl);
   vec3 day = sRGBTransferEOTF(texture2D(dayMap, vUv)).rgb;
   vec3 nightTex = sRGBTransferEOTF(texture2D(nightMap, vUv)).rgb;
-  vec3 cities = nightTex * vec3(0.72, 0.84, 1.18) * 2.4;
-  float specMask = texture2D(specMap, vUv).r;
+  float city = smoothstep(0.015, 0.45, max(nightTex.r, max(nightTex.g, nightTex.b)));
+  vec3 cities = nightTex * vec3(1.08, 0.9, 0.68) * (1.35 + city * 1.7);
   vec3 viewDir = normalize(cameraPosition - vWorld);
   vec3 halfDir = normalize(sun + viewDir);
-  float spec = pow(max(dot(n, halfDir), 0.0), 55.0) * specMask * terminator;
+  float spec = smoothstep(0.82, 0.98, pow(max(dot(n, halfDir), 0.0), 36.0)) * specMask * terminator;
   float lambert = clamp(ndotl, 0.0, 1.0);
-  vec3 dayLit = day * (0.045 + 0.955 * lambert);
-  vec3 nightLit = cities + day * 0.012;
+  vec3 dayLit = day * (0.055 + 0.945 * lambert);
+  vec3 nightLit = cities + day * 0.01;
   vec3 color = mix(nightLit, dayLit, terminator);
-  color += vec3(0.78, 0.86, 1.0) * spec * 0.42;
+  color += vec3(0.95, 0.97, 1.0) * spec * 0.75;
   gl_FragColor = vec4(color, 1.0);
   #include <colorspace_fragment>
   #include <logdepthbuf_fragment>
@@ -109,11 +122,13 @@ varying vec3 vWorld;
 void main() {
   vec3 n = normalize(vNormal);
   vec3 viewDir = normalize(cameraPosition - vWorld);
-  float fresnel = pow(1.0 - clamp(dot(n, viewDir), 0.0, 1.0), 3.1);
+  float fresnel = pow(1.0 - clamp(dot(n, viewDir), 0.0, 1.0), 3.6);
   float sun = dot(n, normalize(sunDirection));
-  float day = smoothstep(-0.2, 0.55, sun);
-  vec3 color = mix(vec3(0.04, 0.10, 0.24), vec3(0.42, 0.68, 1.0), day);
-  float alpha = fresnel * (0.22 + 0.95 * day);
+  float day = smoothstep(-0.15, 0.45, sun);
+  float altitude = length(cameraPosition) / 6378.137 - 1.0;
+  float proximity = smoothstep(0.04, 0.42, altitude);
+  vec3 color = mix(vec3(0.05, 0.12, 0.28), vec3(0.45, 0.72, 1.0), day);
+  float alpha = fresnel * (0.16 + 0.8 * day) * proximity;
   if (alpha < 0.01) discard;
   gl_FragColor = vec4(color, alpha);
   #include <colorspace_fragment>
@@ -168,12 +183,85 @@ function lineMesh(positions: Float32Array, color: number, opacity: number): THRE
   return new THREE.LineSegments(geometry, material);
 }
 
-async function loadTexture(url: string): Promise<THREE.Texture> {
-  const texture = await new THREE.TextureLoader().loadAsync(url);
+function pickTextureTier(renderer: THREE.WebGLRenderer): 2048 | 4096 | 8192 {
+  const max = renderer.capabilities.maxTextureSize;
+  const coarse = window.matchMedia('(pointer: coarse)').matches;
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
+  if (max < 4096 || memory <= 2) return 2048;
+  if (coarse || max < 8192 || memory < 4) return 4096;
+  return 8192;
+}
+
+function flatNormal(): THREE.DataTexture {
+  const data = new Uint8Array([128, 128, 255, 255]);
+  const texture = new THREE.DataTexture(data, 1, 1);
   texture.colorSpace = THREE.LinearSRGBColorSpace;
-  texture.anisotropy = 8;
-  texture.wrapS = THREE.RepeatWrapping;
+  texture.needsUpdate = true;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
   return texture;
+}
+
+function prepareTexture(texture: THREE.Texture, anisotropy: number): THREE.Texture {
+  texture.colorSpace = THREE.LinearSRGBColorSpace;
+  texture.anisotropy = anisotropy;
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+async function loadTexture(url: string, anisotropy: number): Promise<THREE.Texture> {
+  const texture = await new THREE.TextureLoader().loadAsync(url);
+  return prepareTexture(texture, anisotropy);
+}
+
+function swapTexture(slot: { value: THREE.Texture }, next: THREE.Texture): void {
+  const previous = slot.value;
+  slot.value = next;
+  previous.dispose();
+}
+
+async function upgradeEarth(
+  uniforms: {
+    dayMap: { value: THREE.Texture };
+    nightMap: { value: THREE.Texture };
+    specMap: { value: THREE.Texture };
+    normalMap: { value: THREE.Texture };
+  },
+  tier: 4096 | 8192,
+  anisotropy: number,
+): Promise<void> {
+  try {
+    const [day, night, spec, normal] = await Promise.all([
+      loadTexture(asset('textures/earth_day_4k.jpg'), anisotropy),
+      loadTexture(asset('textures/earth_night_4k.jpg'), anisotropy),
+      loadTexture(asset('textures/earth_spec_4k.jpg'), anisotropy),
+      loadTexture(asset('textures/earth_normal_4k.jpg'), anisotropy),
+    ]);
+    swapTexture(uniforms.dayMap, day);
+    swapTexture(uniforms.nightMap, night);
+    swapTexture(uniforms.specMap, spec);
+    swapTexture(uniforms.normalMap, normal);
+    document.documentElement.dataset.earth = '4096';
+    if (tier >= 8192) {
+      const [day8, night8] = await Promise.all([
+        loadTexture(asset('textures/earth_day_8k.jpg'), anisotropy),
+        loadTexture(asset('textures/earth_night_8k.jpg'), anisotropy),
+      ]);
+      swapTexture(uniforms.dayMap, day8);
+      swapTexture(uniforms.nightMap, night8);
+      document.documentElement.dataset.earth = '8192';
+    }
+  } catch (error) {
+    console.warn('Textures haute résolution indisponibles', error);
+  } finally {
+    document.documentElement.dataset.earthDetail = 'ready';
+  }
 }
 
 interface BorderFeature {
@@ -189,27 +277,34 @@ export interface EarthView {
   setCloudPhase: (radians: number) => void;
 }
 
-export async function createEarth(): Promise<EarthView> {
+export async function createEarth(renderer: THREE.WebGLRenderer): Promise<EarthView> {
+  const anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const tier = pickTextureTier(renderer);
   const [dayMap, nightMap, specMap, cloudMap] = await Promise.all([
-    loadTexture(asset('textures/earth_day.jpg')),
-    loadTexture(asset('textures/earth_night.png')),
-    loadTexture(asset('textures/earth_spec.jpg')),
-    loadTexture(asset('textures/earth_clouds.png')),
+    loadTexture(asset('textures/earth_day.jpg'), anisotropy),
+    loadTexture(asset('textures/earth_night.png'), anisotropy),
+    loadTexture(asset('textures/earth_spec.jpg'), anisotropy),
+    loadTexture(asset('textures/earth_clouds.png'), anisotropy),
   ]);
+  const normalMap = prepareTexture(flatNormal(), 1);
 
   const sun = new THREE.Vector3(1, 0, 0);
   const group = new THREE.Group();
   group.name = 'earth';
 
+  const geometry = new THREE.SphereGeometry(RE_KM, 256, 160);
+  geometry.computeTangents();
+  const uniforms = {
+    dayMap: { value: dayMap },
+    nightMap: { value: nightMap },
+    specMap: { value: specMap },
+    normalMap: { value: normalMap },
+    sunDirection: { value: sun },
+  };
   const earth = new THREE.Mesh(
-    new THREE.SphereGeometry(RE_KM, 128, 96),
+    geometry,
     new THREE.ShaderMaterial({
-      uniforms: {
-        dayMap: { value: dayMap },
-        nightMap: { value: nightMap },
-        specMap: { value: specMap },
-        sunDirection: { value: sun },
-      },
+      uniforms,
       vertexShader: earthVertex,
       fragmentShader: earthFragment,
       toneMapped: false,
@@ -251,7 +346,7 @@ export async function createEarth(): Promise<EarthView> {
   group.add(clouds);
 
   const atmosphere = new THREE.Mesh(
-    new THREE.SphereGeometry(RE_KM * 1.045, 96, 64),
+    new THREE.SphereGeometry(RE_KM * 1.028, 128, 96),
     new THREE.ShaderMaterial({
       uniforms: { sunDirection: { value: sun } },
       vertexShader: atmosphereVertex,
@@ -265,6 +360,12 @@ export async function createEarth(): Promise<EarthView> {
   );
   atmosphere.renderOrder = 4;
   group.add(atmosphere);
+
+  document.documentElement.dataset.earth = '2048';
+  document.documentElement.dataset.earthDetail = tier === 2048 ? 'ready' : 'loading';
+  if (tier !== 2048) {
+    void upgradeEarth(uniforms, tier, anisotropy);
+  }
 
   return {
     group,

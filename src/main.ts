@@ -618,7 +618,7 @@ async function loadDiscosBundle(): Promise<void> {
 async function boot(): Promise<void> {
   resize();
   scene.add(createStars());
-  earth = await createEarth();
+  earth = await createEarth(renderer);
   scene.add(earth.group);
   tracks = new OrbitTracks(earth.group);
   scene.add(tracks.orbit);

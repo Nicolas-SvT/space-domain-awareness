@@ -182,5 +182,9 @@ Les contrôles secondaires (filtres, jeton DISCOS, date et provenance des donné
 - TLE : [CelesTrak](https://celestrak.org), données NORAD publiques
 - Propagation : [satellite.js](https://github.com/shashwatak/satellite-js) (SGP4)
 - Rendu : [Three.js](https://threejs.org)
-- Textures terrestres : NASA Visible Earth, via les exemples Three.js
+- Jour : [NASA Blue Marble Next Generation](https://earthobservatory.nasa.gov/features/BlueMarble), mosaïque [GIBS](https://nasa-gibs.github.io/gibs-api-docs/) (EPSG:4326, 500 m, niveau 4, 8192×4096). Domaine public NASA.
+- Nuit : NASA VIIRS Night Lights 2016 (Black Marble), même grille GIBS.
+- Relief : normales dérivées de Blue Marble Shaded Relief and Bathymetry (GIBS).
+- Océans : masque spéculaire dérivé de Blue Marble. Nuages : NASA, via les exemples Three.js.
+- La Terre s’affiche d’abord en 2K, puis passe en 4K ou 8K selon `maxTextureSize`, la mémoire et un pointeur tactile. Three.js n’est pas un moteur de tuiles : les tuiles GIBS sont assemblées à l’avance. Pas de jeton Cesium Ion.
 - Frontières : [Natural Earth](https://www.naturalearthdata.com), domaine public
