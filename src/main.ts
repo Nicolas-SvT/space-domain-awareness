@@ -1,8 +1,3 @@
-import '@fontsource/manrope/400.css';
-import '@fontsource/manrope/500.css';
-import '@fontsource/manrope/600.css';
-import '@fontsource/fraunces/500.css';
-import '@fontsource/fraunces/600.css';
 import './style.css';
 
 import * as satellite from 'satellite.js';

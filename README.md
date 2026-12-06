@@ -38,42 +38,78 @@ Le dépôt Origin est privé. Dans Vercel, importez-le via la connexion Git à O
 
 Aucune variable d’environnement n’est nécessaire pour un site à la racine. Le framework attendu est Vite. Un push sur la branche par défaut redéploie le site. Pour un sous-chemin, voir ci-dessous.
 
-## Intégration au site JNS
+## Sous-domaine orbites.jns.capital
 
-Le build reste statique (`dist/`). Trois montages possibles.
+Cible : `https://orbites.jns.capital`, projet Vercel, puis une page du site Lovable qui embarque le visualiseur.
 
-### 1. Sous-chemin du site
+Le site [www.jns.capital](https://www.jns.capital) est servi derrière Cloudflare. Le sous-domaine se déclare dans le DNS Cloudflare de `jns.capital`, pas en changeant les serveurs de noms.
 
-Les assets suivent `BASE_PATH` (Vite `base`). Sans variable, ils sont relatifs (`./`), ce qui convient aussi si le dossier est simplement copié.
+1. Dans Vercel, importer le dépôt. Réglages de build : installation `npm install`, build `npm run build`, sortie `dist`. Ne pas définir `BASE_PATH` : le visualiseur est à la racine du sous-domaine.
+2. Settings → Domains → ajouter `orbites.jns.capital`. Vercel indique la cible DNS. Pour un sous-domaine, c’est en général `cname.vercel-dns.com`. Utiliser la valeur affichée par Vercel si elle diffère.
+3. Dans Cloudflare, zone `jns.capital`, DNS, créer l’enregistrement :
+
+| Type | Nom | Cible | Proxy |
+| --- | --- | --- | --- |
+| CNAME | `orbites` | `cname.vercel-dns.com` | DNS uniquement (nuage gris) |
+
+4. Attendre que Vercel marque le domaine comme valide et émette le certificat. Le nuage gris évite que le proxy Cloudflare bloque le défi TLS.
+5. Lien direct, une fois le certificat actif : [https://orbites.jns.capital](https://orbites.jns.capital).
+6. Si le proxy orange est ensuite activé : SSL/TLS Cloudflare en **Full (strict)**. Ne pas ajouter d’en-tête `X-Frame-Options` ni `Content-Security-Policy: frame-ancestors 'none'`, sinon l’iframe du site Lovable échoue. Le `vercel.json` du visualiseur envoie déjà `frame-ancestors *`.
+
+### Iframe dans le site Lovable
+
+Coller dans la page (par exemple une route `/orbites`) :
+
+```html
+<iframe
+  src="https://orbites.jns.capital/?embed=1"
+  title="Connaissance du domaine spatial — JNS"
+  style="width: 100%; height: min(80vh, 820px); border: 0; display: block; background: #0B0F1A;"
+  loading="lazy"
+></iframe>
+<p>
+  <a href="https://orbites.jns.capital/">Ouvrir le visualiseur</a>
+</p>
+```
+
+Composant React, même feuille de polices que le site :
+
+```tsx
+export function OrbitVisualizer() {
+  return (
+    <section>
+      <iframe
+        src="https://orbites.jns.capital/?embed=1"
+        title="Connaissance du domaine spatial — JNS"
+        style={{
+          width: "100%",
+          height: "min(80vh, 820px)",
+          border: 0,
+          display: "block",
+          background: "#0B0F1A",
+        }}
+        loading="lazy"
+        referrerPolicy="strict-origin-when-cross-origin"
+      />
+      <p>
+        <a href="https://orbites.jns.capital/">Ouvrir le visualiseur</a>
+      </p>
+    </section>
+  );
+}
+```
+
+`?embed=1` retire le logo JNS pour ne pas le doubler avec l’en-tête du site. Le lien direct garde la page autonome.
+
+## Autre montage : sous-chemin
+
+Le montage retenu est le sous-domaine ci-dessus. Un sous-chemin reste possible : `BASE_PATH` préfixe tous les assets.
 
 ```bash
 BASE_PATH=/visualiseur npm run build
 ```
 
-Servir `dist/` de sorte que `https://www.jns.capital/visualiseur/` pointe vers `index.html`. Les images, scripts et données sont préfixés par `/visualiseur/`.
-
-### 2. Sous-domaine
-
-Même build, à la racine du sous-domaine (`https://orbite.jns.capital/`). Laisser `BASE_PATH` vide, ou le fixer à `/`.
-
-```bash
-npm run build
-```
-
-### 3. Iframe
-
-Ajouter `?embed=1` (ou `?embed`). Le logo et l’écran de chargement de marque disparaissent ; la scène remplit le cadre et suit sa taille. Le fichier `vercel.json` envoie `Content-Security-Policy: frame-ancestors *` et n’envoie pas `X-Frame-Options`. L’hébergeur ne doit pas ajouter `X-Frame-Options: DENY` ni `frame-ancestors 'none'`.
-
-```html
-<iframe
-  src="https://www.jns.capital/visualiseur/?embed=1"
-  title="Connaissance du domaine spatial — JNS"
-  style="width: 100%; height: 640px; border: 0;"
-  loading="lazy"
-></iframe>
-```
-
-Sur mobile, un doigt orbite et deux doigts zooment. Sans WebGL, un message remplace la scène.
+Sans `BASE_PATH`, les URLs du build sont relatives (`./`). Sur mobile, un doigt orbite et deux doigts zooment. Sans WebGL, un message remplace la scène.
 
 ## Données
 
@@ -123,7 +159,9 @@ Les TLE publiques et le modèle SGP4 donnent une situation **démonstrative**, p
 
 ## Charte JNS
 
-L’interface suit la charte JNS Capital (navy, or, teal, graphite ; Fraunces et Manrope), adaptée à un fond spatial sombre. Le logo, discret, est en haut à droite et sur l’écran de chargement. Il n’y a pas d’autre marque.
+L’interface suit la charte JNS Capital pour les couleurs et le logo. La typographie reprend la feuille Google Fonts du site [jns.capital](https://www.jns.capital) : Fraunces (titres, axe optique 9–144, graisses 300 à 500) et Manrope (texte, graisses 300 à 700).
+
+Le site en ligne n’utilise pas exactement les couleurs de la charte : son `theme-color` est `#0b0b0b`, son fond CSS `#070e15`, et ses ors `#d69f58` / `#e8aa4e`. En cas d’écart, la charte prime : le fond du visualiseur reste le navy `#0B0F1A`, l’accent l’or `#C9A961`, le logo le fichier de la charte.
 
 | Jeton | Valeur | Rôle |
 | --- | --- | --- |
@@ -135,7 +173,7 @@ L’interface suit la charte JNS Capital (navy, or, teal, graphite ; Fraunces et
 | Teal clair | `#5EC8DE` | GNSS |
 | Graphite clair | `#8E97A6` | Texte secondaire, HEO, débris |
 
-Les polices de la charte, Fraunces (titres) et Manrope (texte), sont libres (SIL Open Font License). Ce ne sont pas des substituts.
+Fraunces et Manrope sont les polices nommées par la charte et par le site. Elles sont libres (SIL Open Font License) et chargées par la même URL Google Fonts que www.jns.capital.
 
 Les contrôles secondaires (filtres, jeton DISCOS, date et provenance des données) sont derrière l’icône de filtres. L’interface reste en français, sans sélecteur de langue.
 

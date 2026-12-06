@@ -13,7 +13,7 @@
   --line: rgba(201, 169, 97, 0.22);
   --line-quiet: rgba(63, 71, 86, 0.85);
   --radius: 12px;
-  --sans: "Manrope", "Segoe UI", sans-serif;
+  --sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
   --serif: "Fraunces", "Times New Roman", serif;
   --leo: #00b4d8;
   --meo: #c9a961;
@@ -33,6 +33,7 @@ html, body, #app {
   background: var(--navy);
   color: var(--text);
   font-family: var(--sans);
+  font-weight: 400;
   font-size: 13px;
 }
 
@@ -176,6 +177,7 @@ h2 {
   margin: 0;
   font-family: var(--serif);
   font-weight: 500;
+  font-optical-sizing: auto;
   font-size: 18px;
   letter-spacing: 0.01em;
   color: var(--gold-soft);
