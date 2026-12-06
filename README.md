@@ -36,7 +36,44 @@ Le dépôt Origin est privé. Dans Vercel, importez-le via la connexion Git à O
 | Commande de build | `npm run build` |
 | Répertoire de sortie | `dist` |
 
-Aucune variable d’environnement n’est nécessaire. Le framework attendu est Vite. Un push sur la branche par défaut redéploie le site.
+Aucune variable d’environnement n’est nécessaire pour un site à la racine. Le framework attendu est Vite. Un push sur la branche par défaut redéploie le site. Pour un sous-chemin, voir ci-dessous.
+
+## Intégration au site JNS
+
+Le build reste statique (`dist/`). Trois montages possibles.
+
+### 1. Sous-chemin du site
+
+Les assets suivent `BASE_PATH` (Vite `base`). Sans variable, ils sont relatifs (`./`), ce qui convient aussi si le dossier est simplement copié.
+
+```bash
+BASE_PATH=/visualiseur npm run build
+```
+
+Servir `dist/` de sorte que `https://www.jns.capital/visualiseur/` pointe vers `index.html`. Les images, scripts et données sont préfixés par `/visualiseur/`.
+
+### 2. Sous-domaine
+
+Même build, à la racine du sous-domaine (`https://orbite.jns.capital/`). Laisser `BASE_PATH` vide, ou le fixer à `/`.
+
+```bash
+npm run build
+```
+
+### 3. Iframe
+
+Ajouter `?embed=1` (ou `?embed`). Le logo et l’écran de chargement de marque disparaissent ; la scène remplit le cadre et suit sa taille. Le fichier `vercel.json` envoie `Content-Security-Policy: frame-ancestors *` et n’envoie pas `X-Frame-Options`. L’hébergeur ne doit pas ajouter `X-Frame-Options: DENY` ni `frame-ancestors 'none'`.
+
+```html
+<iframe
+  src="https://www.jns.capital/visualiseur/?embed=1"
+  title="Connaissance du domaine spatial — JNS"
+  style="width: 100%; height: 640px; border: 0;"
+  loading="lazy"
+></iframe>
+```
+
+Sur mobile, un doigt orbite et deux doigts zooment. Sans WebGL, un message remplace la scène.
 
 ## Données
 

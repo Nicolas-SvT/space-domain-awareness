@@ -8,7 +8,26 @@
       name="description"
       content="Visualiseur JNS de la situation orbitale : Terre éclairée, satellites et débris propagés par SGP4."
     />
-    <link rel="icon" href="./brand/logo-jns.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#0B0F1A" />
+    <meta property="og:site_name" content="JNS" />
+    <meta property="og:title" content="JNS — Connaissance du domaine spatial" />
+    <meta
+      property="og:description"
+      content="Terre éclairée, satellites et débris en orbite. Données CelesTrak et ESA DISCOS."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:image" content="/brand/logo-jns.svg" />
+    <meta name="twitter:card" content="summary" />
+    <link rel="icon" href="/brand/logo-jns.svg" type="image/svg+xml" />
+    <script>
+      (function () {
+        var value = new URLSearchParams(location.search).get('embed');
+        if (value === '' || value === '1' || value === 'true') {
+          document.documentElement.classList.add('is-embed');
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="app">
@@ -24,7 +43,7 @@
             <div id="results" class="results" hidden></div>
           </div>
           <p id="clock" class="clock" title="Temps simulé, UTC">—</p>
-          <img class="logo" src="./brand/logo-jns.svg" alt="JNS" />
+          <img class="logo" src="/brand/logo-jns.svg" alt="JNS" />
         </header>
 
         <aside id="filters" class="filters" hidden aria-label="Filtres">
@@ -148,13 +167,17 @@
           <button type="button" data-jump="-21600000" title="Reculer de 6 heures">−6 h</button>
           <input id="scrubber" type="range" min="0" max="1" value="0" step="1000" aria-label="Heure de simulation" />
           <button type="button" data-jump="21600000" title="Avancer de 6 heures">+6 h</button>
+          <p class="attribution">CelesTrak · ESA DISCOS · textures NASA</p>
         </footer>
       </div>
       <div id="loader" role="status">
         <div class="loader-card">
-          <img class="logo logo-splash" src="./brand/logo-jns.svg" alt="" />
+          <img class="logo logo-splash" src="/brand/logo-jns.svg" alt="" />
           <p id="loader-text">Chargement…</p>
         </div>
+      </div>
+      <div id="webgl-fallback" hidden>
+        <p>WebGL est indisponible sur cet appareil. Ouvrez la page dans un navigateur récent, avec l’accélération graphique activée.</p>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

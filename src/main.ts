@@ -9,6 +9,7 @@ import * as satellite from 'satellite.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { asset, buildCatalog, loadFallback, loadLive, type BuiltCatalog } from './catalog.ts';
+import { isEmbedSearch } from './deploy.ts';
 import { RE_KM, SIDEREAL_DAY_S, eciToThree } from './coords.ts';
 import {
   DiscosAuthError,
@@ -42,6 +43,12 @@ const PRESET_DISTANCE: Record<ViewPreset, number> = {
 const canvas = document.querySelector<HTMLCanvasElement>('#view');
 if (!canvas) throw new Error('Canevas introuvable');
 
+applySocialMeta();
+if (isEmbedSearch(window.location.search)) document.documentElement.classList.add('is-embed');
+
+if (!supportsWebGL()) {
+  revealWebglFallback();
+} else {
 const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: true,
@@ -63,6 +70,10 @@ controls.rotateSpeed = 0.42;
 controls.panSpeed = 0.55;
 controls.zoomToCursor = true;
 controls.enablePan = true;
+controls.touches = {
+  ONE: THREE.TOUCH.ROTATE,
+  TWO: THREE.TOUCH.DOLLY_PAN,
+};
 controls.minDistance = RE_KM * 1.05;
 controls.maxDistance = RE_KM * 80;
 controls.target.set(0, 0, 0);
@@ -557,6 +568,12 @@ window.addEventListener('keydown', (event) => {
   }
 });
 window.addEventListener('resize', resize);
+const appRoot = document.getElementById('app');
+if (appRoot) new ResizeObserver(() => resize()).observe(appRoot);
+canvas.addEventListener('webglcontextlost', (event) => {
+  event.preventDefault();
+  revealWebglFallback();
+});
 
 async function showDiscos(satno: number): Promise<void> {
   const generation = ++discosGeneration;
@@ -632,3 +649,38 @@ boot().catch((error: unknown) => {
   const message = error instanceof Error ? error.message : 'Erreur inattendue';
   ui.setLoader(`Impossible de démarrer : ${message}`);
 });
+}
+
+function supportsWebGL(): boolean {
+  try {
+    const probe = document.createElement('canvas');
+    return Boolean(probe.getContext('webgl2') || probe.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+
+function revealWebglFallback(): void {
+  document.getElementById('loader')?.setAttribute('hidden', '');
+  const node = document.getElementById('webgl-fallback');
+  if (node) node.hidden = false;
+}
+
+function applySocialMeta(): void {
+  const image = new URL(`${import.meta.env.BASE_URL}brand/logo-jns.svg`, window.location.href).href;
+  const page = new URL(window.location.href);
+  page.search = '';
+  page.hash = '';
+  setMeta('property', 'og:image', image);
+  setMeta('property', 'og:url', page.href);
+}
+
+function setMeta(attribute: 'property' | 'name', key: string, content: string): void {
+  let element = document.head.querySelector(`meta[${attribute}="${key}"]`);
+  if (!element) {
+    element = document.createElement('meta');
+    element.setAttribute(attribute, key);
+    document.head.append(element);
+  }
+  element.setAttribute('content', content);
+}

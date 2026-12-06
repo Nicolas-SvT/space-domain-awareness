@@ -46,7 +46,10 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--gold); outl
   width: 100%;
   height: 100%;
   display: block;
+  touch-action: none;
 }
+
+html.is-embed .logo { display: none; }
 
 #overlay {
   position: absolute;
@@ -302,6 +305,7 @@ h2 {
   bottom: 14px;
   z-index: 5;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 8px 10px;
@@ -316,6 +320,26 @@ h2 {
 #scrubber { flex: 1; min-width: 80px; accent-color: var(--gold); }
 .speeds { flex-wrap: wrap; }
 .speeds button { padding: 4px 6px; font-size: 11px; }
+.attribution {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+#webgl-fallback[hidden] { display: none; }
+#webgl-fallback:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--navy);
+  text-align: center;
+}
+#webgl-fallback p { max-width: 36em; color: var(--text); line-height: 1.5; }
 
 .sat-tag {
   position: absolute;
@@ -354,4 +378,7 @@ h2 {
 @media (max-width: 720px) {
   .clock { display: none; }
   .speeds button:nth-child(n + 5) { display: none; }
+  .search { max-width: none; }
+  .filters, .panel { width: calc(100% - 28px); }
+  #scrubber { flex: 1 1 140px; }
 }
