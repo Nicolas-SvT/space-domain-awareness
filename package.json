@@ -1,0 +1,27 @@
+{
+  "name": "sda-visualizer",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && vite build",
+    "preview": "vite preview",
+    "fetch-data": "node --experimental-strip-types scripts/refresh-catalog.ts",
+    "refresh-catalog": "node --experimental-strip-types scripts/refresh-catalog.ts",
+    "fetch-discos": "node --experimental-strip-types scripts/fetch-discos.ts",
+    "fetch-gcat": "node --experimental-strip-types scripts/fetch-gcat.ts",
+    "fetch-launches": "node --experimental-strip-types scripts/fetch-launches.ts",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json"
+  },
+  "dependencies": {
+    "satellite.js": "^5.0.0",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.170.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3"
+  }
+}

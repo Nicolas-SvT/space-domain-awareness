@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>JNS — Space domain awareness</title>
+    <meta
+      name="description"
+      content="JNS orbital view: a lit Earth, satellites and debris propagated with SGP4."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500&family=Manrope:wght@300;400;500;600;700&display=swap"
+    />
+    <meta name="theme-color" content="#0B0F1A" />
+    <meta property="og:site_name" content="JNS" />
+    <meta property="og:title" content="JNS — Space domain awareness" />
+    <meta
+      property="og:description"
+      content="Lit Earth, satellites and debris in orbit. CelesTrak and ESA DISCOS data."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_GB" />
+    <meta property="og:image" content="/brand/logo-jns.svg" />
+    <meta name="twitter:card" content="summary" />
+    <link rel="icon" href="/brand/logo-jns.svg" type="image/svg+xml" />
+    <script>
+      (function () {
+        var params = new URLSearchParams(location.search);
+        var embed = params.get('embed');
+        if (embed === '' || embed === '1' || embed === 'true') {
+          document.documentElement.classList.add('is-embed');
+        }
+        var requested = (params.get('lang') || '').toLowerCase();
+        var stored = '';
+        try { stored = localStorage.getItem('sda-lang') || ''; } catch (e) {}
+        var lang = requested === 'fr' || requested === 'en' ? requested : (stored === 'fr' ? 'fr' : 'en');
+        document.documentElement.lang = lang;
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="view"></canvas>
+      <div id="overlay">
+        <header class="topbar">
+          <button id="btn-filters" type="button" class="icon-btn" aria-expanded="false" aria-controls="filters" data-i18n-title="filters.button" title="Filters">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" /></svg>
+          </button>
+          <div class="search">
+            <label class="sr" for="search" data-i18n="search.label">Search for an object</label>
+            <input id="search" type="search" data-i18n-placeholder="search.placeholder" placeholder="Name or NORAD" autocomplete="off" spellcheck="false" />
+            <div id="results" class="results" hidden></div>
+          </div>
+          <p id="clock" class="clock" data-i18n-title="clock.title" title="Simulated time, UTC">—</p>
+          <div class="mode" role="group" data-i18n-aria="mode.group" aria-label="Mode">
+            <button type="button" data-app-mode="orbits" aria-pressed="true" data-i18n="mode.orbits">Orbits</button>
+            <span aria-hidden="true">·</span>
+            <button type="button" data-app-mode="launches" data-i18n="mode.launches">Launches</button>
+          </div>
+          <button id="site-clear" type="button" class="site-clear" hidden></button>
+          <img class="logo" src="/brand/logo-jns.svg" alt="JNS" />
+        </header>
+
+        <aside id="filters" class="filters" hidden data-i18n-aria="filters.aria" aria-label="Filters">
+          <div id="launch-panel">
+            <div class="card-head">
+              <h2 data-i18n="launch.strategy">Strategy</h2>
+            </div>
+            <div class="checks">
+              <label class="check"><input type="checkbox" id="opt-military" /><span data-i18n="launch.military">Military / dual-use</span></label>
+              <label class="check"><input type="checkbox" id="opt-failures" /><span data-i18n="launch.failures">Failures</span></label>
+              <label class="check"><input type="checkbox" id="opt-entrants" /><span data-i18n="launch.entrants">First launches</span></label>
+            </div>
+            <div class="segmented" id="launch-camps" role="group" data-i18n-aria="launch.camps" aria-label="Blocs">
+              <button type="button" data-camp="west" data-i18n="launch.west">NATO & allies</button>
+              <button type="button" data-camp="east" data-i18n="launch.east">China / Russia</button>
+              <button type="button" data-camp="rest" data-i18n="launch.rest">Others</button>
+            </div>
+          </div>
+          <div class="orbit-only">
+          <div class="card-head">
+            <h2 data-i18n="filters.heading">Filters</h2>
+            <button id="btn-reset" type="button" class="text-btn" data-i18n="filters.all">All</button>
+          </div>
+          <p class="section-label" data-i18n="regime.section">Regime</p>
+          <div class="checks" id="regime-filters">
+            <label class="check"><input type="checkbox" data-regime="LEO" checked /><span class="swatch" data-swatch="LEO"></span><span class="check-label" data-i18n-html="regime.leoHtml">LEO <em>low Earth orbit</em></span><span class="count" id="count-LEO"></span></label>
+            <label class="check"><input type="checkbox" data-regime="MEO" checked /><span class="swatch" data-swatch="MEO"></span><span class="check-label" data-i18n-html="regime.meoHtml">MEO <em>medium Earth orbit</em></span><span class="count" id="count-MEO"></span></label>
+            <label class="check"><input type="checkbox" data-regime="GEO" checked /><span class="swatch" data-swatch="GEO"></span><span class="check-label" data-i18n-html="regime.geoHtml">GEO <em>geosynchronous</em></span><span class="count" id="count-GEO"></span></label>
+            <label class="check"><input type="checkbox" data-regime="HEO" checked /><span class="swatch" data-swatch="HEO"></span><span class="check-label" data-i18n-html="regime.heoHtml">HEO <em>highly eccentric</em></span><span class="count" id="count-HEO"></span></label>
+          </div>
+          <p class="section-label" data-i18n="group.section">Category</p>
+          <div class="checks" id="group-filters">
+            <label class="check"><input type="checkbox" data-group="actifs" checked /><span class="swatch" data-swatch="actifs"></span><span data-i18n="group.actifs">Active</span><span class="count" id="count-actifs"></span></label>
+            <label class="check"><input type="checkbox" data-group="stations" checked /><span class="swatch" data-swatch="stations"></span><span data-i18n="group.stations">Stations</span><span class="count" id="count-stations"></span></label>
+            <label class="check"><input type="checkbox" data-group="gnss" checked /><span class="swatch" data-swatch="gnss"></span><span data-i18n="group.gnss">GNSS</span><span class="count" id="count-gnss"></span></label>
+            <label class="check"><input type="checkbox" data-group="geo" checked /><span class="swatch" data-swatch="geo"></span><span data-i18n="group.geo">GEO belt</span><span class="count" id="count-geo"></span></label>
+            <label class="check"><input type="checkbox" data-group="debris" checked /><span class="swatch" data-swatch="debris"></span><span data-i18n="group.debris">Debris</span><span class="count" id="count-debris"></span></label>
+          </div>
+          <div class="segmented" role="radiogroup" data-i18n-aria="color.aria" aria-label="Point colour">
+            <button type="button" data-color="regime" aria-pressed="true" data-i18n="color.regime">Regime</button>
+            <button type="button" data-color="categorie" data-i18n="color.group">Category</button>
+          </div>
+          <div class="checks inline-checks">
+            <label class="check"><input type="checkbox" id="opt-grid" /><span data-i18n="opt.grid">Grid</span></label>
+            <label class="check"><input type="checkbox" id="opt-borders" /><span data-i18n="opt.borders">Borders</span></label>
+            <label class="check"><input type="checkbox" id="opt-clouds" checked /><span data-i18n="opt.clouds">Clouds</span></label>
+          </div>
+          <div class="segmented presets">
+            <button type="button" data-preset="leo">LEO</button>
+            <button type="button" data-preset="meo">MEO</button>
+            <button type="button" data-preset="geo">GEO</button>
+            <button type="button" data-preset="ensemble" data-i18n="preset.full">Overview</button>
+          </div>
+          <div class="quick">
+            <button type="button" data-quick="iss">ISS</button>
+            <button type="button" data-quick="gps">GPS</button>
+          </div>
+          <details class="fold">
+            <summary data-i18n="discos.summary">ESA DISCOS</summary>
+            <p class="help" data-i18n="discos.help">Personal token, kept in this browser.</p>
+            <div class="token-row">
+              <label class="sr" for="discos-token" data-i18n="discos.tokenLabel">DISCOS token</label>
+              <input id="discos-token" type="password" autocomplete="off" spellcheck="false" data-i18n-placeholder="discos.placeholder" placeholder="Access token" />
+              <div class="token-actions">
+                <button id="discos-save" type="button" data-i18n="discos.save">Save</button>
+                <button id="discos-clear" type="button" data-i18n="discos.clear">Clear</button>
+              </div>
+            </div>
+            <p id="discos-settings-status" class="help"></p>
+          </details>
+          </div>
+          <details class="fold">
+            <summary data-i18n="sources.summary">Sources</summary>
+            <p id="credits" class="credits"></p>
+            <p class="help" data-i18n="discos.legal"></p>
+            <p class="help" data-i18n="ll2.credit"></p>
+            <p class="help" data-i18n="gcat.legal"></p>
+          </details>
+        </aside>
+
+        <aside id="panel" class="panel" hidden data-i18n-aria="panel.aria" aria-label="Object">
+          <div class="panel-head">
+            <div>
+              <h2 id="panel-name">—</h2>
+              <p class="mono" id="panel-norad"></p>
+              <p id="panel-meta" class="sources"></p>
+            </div>
+            <button id="panel-close" type="button" class="icon-btn" data-i18n-aria="panel.close" aria-label="Close">×</button>
+          </div>
+          <dl class="facts">
+            <div><dt data-i18n="fact.altitude">Altitude</dt><dd id="v-alt">—</dd></div>
+            <div><dt data-i18n="fact.apogee">Apogee</dt><dd id="v-apo">—</dd></div>
+            <div><dt data-i18n="fact.perigee">Perigee</dt><dd id="v-per">—</dd></div>
+            <div><dt data-i18n="fact.inclination">Inclination</dt><dd id="v-inc">—</dd></div>
+            <div><dt data-i18n="fact.period">Period</dt><dd id="v-period">—</dd></div>
+            <div><dt data-i18n="fact.eccentricity">Eccentricity</dt><dd id="v-ecc">—</dd></div>
+            <div><dt data-i18n="fact.latitude">Latitude</dt><dd id="v-lat">—</dd></div>
+            <div><dt data-i18n="fact.longitude">Longitude</dt><dd id="v-lon">—</dd></div>
+            <div><dt data-i18n="fact.speed">Speed</dt><dd id="v-speed">—</dd></div>
+            <div><dt data-i18n="fact.epoch">TLE epoch</dt><dd id="v-epoch">—</dd></div>
+            <div><dt data-i18n="fact.cospar">COSPAR</dt><dd id="v-cospar">—</dd></div>
+          </dl>
+          <p id="panel-sources" class="sources">CelesTrak</p>
+          <div id="gcat-block" hidden>
+            <dl class="facts" id="gcat-facts">
+              <div><dt data-i18n="fact.operator">Operator</dt><dd id="g-op">—</dd></div>
+              <div><dt data-i18n="fact.manufacturer">Manufacturer</dt><dd id="g-mfr">—</dd></div>
+              <div><dt data-i18n="fact.mission">Mission</dt><dd id="g-mission">—</dd></div>
+              <div><dt data-i18n="fact.status">Status</dt><dd id="g-status">—</dd></div>
+              <div><dt data-i18n="fact.launch">Launch</dt><dd id="g-launch">—</dd></div>
+            </dl>
+            <p class="sources">
+              <a href="https://planet4589.org/space/gcat/" rel="noreferrer" target="_blank" data-i18n="gcat.credit">Jonathan McDowell, GCAT</a>
+              · <a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer" target="_blank">CC-BY</a>
+            </p>
+          </div>
+          <div id="discos-block" hidden>
+            <p class="section-label" data-i18n="discos.section">ESA DISCOS</p>
+            <dl class="facts" id="discos-facts">
+              <div><dt data-i18n="fact.type">Type</dt><dd id="d-class">—</dd></div>
+              <div><dt data-i18n="fact.mass">Mass</dt><dd id="d-mass">—</dd></div>
+              <div><dt data-i18n="fact.shape">Shape</dt><dd id="d-shape">—</dd></div>
+              <div><dt data-i18n="fact.dim">Dimensions</dt><dd id="d-dim">—</dd></div>
+              <div><dt data-i18n="fact.xsec">Cross-section</dt><dd id="d-xsec">—</dd></div>
+              <div><dt data-i18n="fact.mission">Mission</dt><dd id="d-mission">—</dd></div>
+              <div><dt data-i18n="fact.operator">Operator</dt><dd id="d-ops">—</dd></div>
+              <div><dt data-i18n="fact.country">Country</dt><dd id="d-country">—</dd></div>
+              <div><dt data-i18n="fact.launch">Launch</dt><dd id="d-launch">—</dd></div>
+              <div><dt data-i18n="fact.reentry">Re-entry</dt><dd id="d-reentry">—</dd></div>
+            </dl>
+          </div>
+          <p id="discos-note" class="note" hidden></p>
+          <p id="epoch-note" class="note" hidden></p>
+          <div class="panel-actions">
+            <label class="check"><input type="checkbox" id="opt-orbit" checked /><span data-i18n="opt.orbit">Orbit</span></label>
+            <label class="check"><input type="checkbox" id="opt-ground" /><span data-i18n="opt.ground">Ground track</span></label>
+            <button id="btn-frame" type="button" class="solid" data-i18n="frame">Frame</button>
+          </div>
+        </aside>
+
+        <div id="tag" class="sat-tag" hidden></div>
+
+        <footer class="dock">
+          <div id="orbit-controls">
+          <button id="btn-play" type="button" class="play" aria-pressed="true">Pause</button>
+          <button id="btn-now" type="button" data-i18n="now">Now</button>
+          <div class="speeds" id="speeds">
+            <button type="button" data-speed="1" data-i18n-title="speed.realtime" title="Real time">×1</button>
+            <button type="button" data-speed="60" data-i18n-title="speed.minute" title="1 second = 1 minute">×60</button>
+            <button type="button" data-speed="600" data-i18n-title="speed.ten" title="1 second = 10 minutes">×600</button>
+            <button type="button" data-speed="3600" aria-pressed="true" data-i18n="speed.hourShort" data-i18n-title="speed.hour" title="1 second = 1 hour">×1 h/s</button>
+            <button type="button" data-speed="21600" data-i18n="speed.sixShort" data-i18n-title="speed.six" title="1 second = 6 hours">×6 h/s</button>
+            <button type="button" data-speed="86400" data-i18n="speed.dayShort" data-i18n-title="speed.day" title="1 second ≈ 1 day">×1 d/s</button>
+          </div>
+          <button type="button" data-jump="-21600000" data-i18n="jump.backShort" data-i18n-title="jump.back" title="Back 6 hours">−6 h</button>
+          <input id="scrubber" type="range" min="0" max="1" value="0" step="1000" data-i18n-aria="scrubber" aria-label="Simulation time" />
+          <button type="button" data-jump="21600000" data-i18n="jump.forwardShort" data-i18n-title="jump.forward" title="Forward 6 hours">+6 h</button>
+          </div>
+          <div id="launch-controls" hidden>
+            <div class="segmented" id="launch-presets">
+              <button type="button" data-window="cold" data-i18n="launch.cold">Cold War</button>
+              <button type="button" data-window="post" data-i18n="launch.post">1992–2009</button>
+              <button type="button" data-window="new" data-i18n="launch.new">New Space</button>
+              <button type="button" data-window="year" data-i18n="launch.year">12 months</button>
+            </div>
+            <button id="launch-play" type="button" class="play" data-i18n="launch.play">Years</button>
+            <label class="dual"><span id="window-label"></span><input id="win-start" type="range" min="0" max="840" value="636" /><input id="win-end" type="range" min="0" max="840" value="840" /></label>
+            <div class="segmented" id="launch-reading" role="group">
+              <button type="button" data-reading="site" aria-pressed="true" data-i18n="launch.site">Site</button>
+              <button type="button" data-reading="state" data-i18n="launch.state">State</button>
+              <button type="button" data-reading="owner" data-i18n="launch.owner">Owner</button>
+            </div>
+            <details id="launch-balance" class="fold">
+              <summary data-i18n="launch.balance">Balance</summary>
+              <div id="launch-share" class="share"></div>
+              <div id="launch-chart" class="chart"></div>
+            </details>
+          </div>
+          <p id="data-freshness" class="attribution freshness" hidden></p>
+          <div class="foot-row">
+            <p class="attribution" data-i18n="attribution">CelesTrak · ESA DISCOS · J. McDowell, GCAT · NASA Blue Marble · VIIRS</p>
+            <div class="lang" role="group" data-i18n-aria="lang.group" aria-label="Language">
+              <button type="button" data-set-lang="en" aria-pressed="true">EN</button>
+              <span aria-hidden="true">·</span>
+              <button type="button" data-set-lang="fr">FR</button>
+            </div>
+          </div>
+        </footer>
+      </div>
+      <div id="loader" role="status">
+        <div class="loader-card">
+          <img class="logo logo-splash" src="/brand/logo-jns.svg" alt="" />
+          <p id="loader-text" data-i18n="loader.boot">Loading…</p>
+        </div>
+      </div>
+      <div id="webgl-fallback" hidden>
+        <p data-i18n="webgl">WebGL is unavailable on this device. Open the page in a recent browser with graphics acceleration enabled.</p>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
