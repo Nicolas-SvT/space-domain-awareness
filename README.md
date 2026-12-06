@@ -62,13 +62,13 @@ Coller dans la page (par exemple une route `/orbites`) :
 
 ```html
 <iframe
-  src="https://orbites.jns.capital/?embed=1"
+  src="https://orbites.jns.capital/?embed=1&lang=fr"
   title="Connaissance du domaine spatial — JNS"
   style="width: 100%; height: min(80vh, 820px); border: 0; display: block; background: #0B0F1A;"
   loading="lazy"
 ></iframe>
 <p>
-  <a href="https://orbites.jns.capital/">Ouvrir le visualiseur</a>
+  <a href="https://orbites.jns.capital/?lang=fr">Ouvrir le visualiseur</a>
 </p>
 ```
 
@@ -79,7 +79,7 @@ export function OrbitVisualizer() {
   return (
     <section>
       <iframe
-        src="https://orbites.jns.capital/?embed=1"
+        src="https://orbites.jns.capital/?embed=1&lang=fr"
         title="Connaissance du domaine spatial — JNS"
         style={{
           width: "100%",
@@ -92,14 +92,14 @@ export function OrbitVisualizer() {
         referrerPolicy="strict-origin-when-cross-origin"
       />
       <p>
-        <a href="https://orbites.jns.capital/">Ouvrir le visualiseur</a>
+        <a href="https://orbites.jns.capital/?lang=fr">Ouvrir le visualiseur</a>
       </p>
     </section>
   );
 }
 ```
 
-`?embed=1` retire le logo JNS pour ne pas le doubler avec l’en-tête du site. Le lien direct garde la page autonome.
+`?embed=1` retire le logo JNS pour ne pas le doubler avec l’en-tête du site. Le lien direct garde la page autonome. `lang=fr` affiche l’interface en français ; sans paramètre, elle est en anglais. Voir [Langue](#langue).
 
 ## Autre montage : sous-chemin
 
@@ -110,6 +110,22 @@ BASE_PATH=/visualiseur npm run build
 ```
 
 Sans `BASE_PATH`, les URLs du build sont relatives (`./`). Sur mobile, un doigt orbite et deux doigts zooment. Sans WebGL, un message remplace la scène.
+
+## Langue
+
+L’interface est bilingue, anglais par défaut. Toutes les chaînes visibles (panneaux, infobulles, régimes, date des données, écran de chargement, balises) passent par un dictionnaire.
+
+Le sélecteur est le texte discret `EN · FR` en bas à droite, sans drapeau ni menu. Le choix est mémorisé dans le `localStorage` (`sda-lang`).
+
+Pour une iframe, le paramètre d’URL l’emporte sur cette mémoire :
+
+| URL | Langue |
+| --- | --- |
+| `https://orbites.jns.capital/?embed=1` | anglais, sauf si ce navigateur a déjà choisi le français |
+| `https://orbites.jns.capital/?embed=1&lang=fr` | français |
+| `https://orbites.jns.capital/?embed=1&lang=en` | anglais |
+
+Le site JNS étant en français, les extraits ci-dessus utilisent `lang=fr`. Une page anglaise omet le paramètre, ou passe `lang=en`.
 
 ## Mise à jour des données
 
@@ -125,7 +141,7 @@ Seuls les groupes du visualiseur sont acceptés : `active`, `stations`, `gnss`, 
 
 Si le point d’accès ne répond pas, le visualiseur garde l’instantané `public/data/catalog.json`. L’appel direct du navigateur vers CelesTrak n’existe qu’avec `npm run dev`. Chaque groupe y est mémorisé dans le `sessionStorage` pendant 2 heures.
 
-Sous la barre de temps, la ligne « Données orbitales du … » donne l’instant de récupération le plus ancien parmi les groupes chargés. Passé 3 jours, elle passe en or et indique que les éléments ont plus de 3 jours. Le détail (cache, direct ou fichier) reste dans « Sources », au bas des filtres.
+Sous la barre de temps, la ligne « Orbital data from … » (anglais) ou « Données orbitales du … » (français) donne l’instant de récupération le plus ancien parmi les groupes chargés. Passé 3 jours, elle passe en or et indique que les éléments ont plus de 3 jours. Le détail (cache, direct ou fichier) reste dans « Sources », au bas des filtres.
 
 ### Instantané de secours
 
@@ -200,7 +216,7 @@ Le site en ligne n’utilise pas exactement les couleurs de la charte : son `the
 
 Fraunces et Manrope sont les polices nommées par la charte et par le site. Elles sont libres (SIL Open Font License) et chargées par la même URL Google Fonts que www.jns.capital.
 
-Les contrôles secondaires (filtres, jeton DISCOS, date et provenance des données) sont derrière l’icône de filtres. L’interface reste en français, sans sélecteur de langue.
+Les contrôles secondaires (filtres, jeton DISCOS, date et provenance des données) sont derrière l’icône de filtres. Le seul contrôle de langue est le basculeur `EN · FR`, décrit dans [Langue](#langue).
 
 ## Crédits
 

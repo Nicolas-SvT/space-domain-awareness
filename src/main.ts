@@ -18,7 +18,7 @@ import {
 } from './discos.ts';
 import { createEarth, createStars, type EarthView } from './earth.ts';
 import { matchesQuery, objectVisible, searchRank } from './filters.ts';
-import { sourceStatus } from './format.ts';
+import { applyDom, initLang } from './i18n.ts';
 import { geodeticExtremes, geodeticFix } from './live.ts';
 import { colorOf } from './presentation.ts';
 import { Propagator } from './propagator.ts';
@@ -38,6 +38,8 @@ const PRESET_DISTANCE: Record<ViewPreset, number> = {
 const canvas = document.querySelector<HTMLCanvasElement>('#view');
 if (!canvas) throw new Error('Canevas introuvable');
 
+initLang();
+applyDom();
 applySocialMeta();
 if (isEmbedSearch(window.location.search)) document.documentElement.classList.add('is-embed');
 
@@ -417,8 +419,7 @@ async function install(built: BuiltCatalog): Promise<void> {
   scene.add(layer.marker);
   const counts = inventory(built.objects);
   ui.setInventory(counts.regimes, counts.groups);
-  const status = sourceStatus(built.source, built.generated);
-  ui.setSource(status.label, status.title, built.generated);
+  ui.setSource(built.source, built.generated);
   if (previousId !== null) {
     const match = built.objects.findIndex((sat) => sat.id === previousId);
     selected = match >= 0 ? match : null;
@@ -573,34 +574,24 @@ canvas.addEventListener('webglcontextlost', (event) => {
 async function showDiscos(satno: number): Promise<void> {
   const generation = ++discosGeneration;
   const bundled = discosBundle.objects[String(satno)] ?? null;
+  const hasBundle = Boolean(bundled);
   if (!discosToken) {
-    ui.setDiscos(bundled, bundled ? 'embarqué' : 'absent', null);
+    ui.setDiscos(bundled, hasBundle ? 'embarqué' : 'absent', null, hasBundle);
     return;
   }
-  ui.setDiscos(bundled, 'pending', null);
+  ui.setDiscos(bundled, 'pending', null, hasBundle);
   try {
     const live = await fetchDiscosObject(discosToken, satno);
     if (generation !== discosGeneration) return;
     if (live) {
-      ui.setDiscos(live, 'direct', null);
+      ui.setDiscos(live, 'direct', null, true);
       return;
     }
-    ui.setDiscos(
-      bundled,
-      bundled ? 'embarqué' : 'absent',
-      'Aucun enregistrement DISCOS pour ce NORAD.',
-    );
+    ui.setDiscos(bundled, hasBundle ? 'embarqué' : 'absent', 'none', hasBundle);
   } catch (error) {
     if (generation !== discosGeneration) return;
-    const cors = error instanceof DiscosCorsError;
-    const auth = error instanceof DiscosAuthError;
-    const fallback = bundled ? 'Les données embarquées sont utilisées.' : 'Aucune fiche embarquée pour ce NORAD.';
-    const message = cors
-      ? `Requête directe bloquée par le navigateur (CORS). ${fallback}`
-      : auth
-        ? `Jeton refusé par ESA DISCOS. ${fallback}`
-        : `ESA DISCOS est injoignable. ${fallback}`;
-    ui.setDiscos(bundled, bundled ? 'embarqué' : 'absent', message);
+    const note = error instanceof DiscosCorsError ? 'cors' : error instanceof DiscosAuthError ? 'auth' : 'down';
+    ui.setDiscos(bundled, hasBundle ? 'embarqué' : 'absent', note, hasBundle);
   }
 }
 
@@ -626,7 +617,7 @@ async function boot(): Promise<void> {
   placeOverview();
   requestAnimationFrame(frame);
 
-  ui.setLoader('Chargement du catalogue embarqué…');
+  ui.setLoader('loader.catalog');
   const fallback = buildCatalog(await loadFallback());
   await install(fallback);
   ui.setLoader(null);
@@ -642,7 +633,7 @@ async function boot(): Promise<void> {
 
 boot().catch((error: unknown) => {
   const message = error instanceof Error ? error.message : 'Erreur inattendue';
-  ui.setLoader(`Impossible de démarrer : ${message}`);
+  ui.setLoader('loader.fail', { message });
 });
 }
 

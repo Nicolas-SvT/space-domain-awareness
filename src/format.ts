@@ -1,94 +1,104 @@
+import { intlLocale, t } from './i18n.ts';
 import { ORBIT_STALE_MS } from './orbits.ts';
 
-const kmFmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
-const degFmt = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const speedFmt = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const eccFmt = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 4, maximumFractionDigits: 5 });
-const countFmt = new Intl.NumberFormat('fr-FR');
+const numberFormats = new Map<string, Intl.NumberFormat>();
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
 
-const clockFmt = new Intl.DateTimeFormat('fr-FR', {
-  timeZone: 'UTC',
-  weekday: 'short',
-  day: '2-digit',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hourCycle: 'h23',
-});
+function numberFormat(kind: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
+  const key = `${intlLocale()}:${kind}`;
+  let format = numberFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(intlLocale(), options);
+    numberFormats.set(key, format);
+  }
+  return format;
+}
 
-const epochFmt = new Intl.DateTimeFormat('fr-FR', {
-  timeZone: 'UTC',
-  day: '2-digit',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
+function dateFormat(kind: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${intlLocale()}:${kind}`;
+  let format = dateFormats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(intlLocale(), options);
+    dateFormats.set(key, format);
+  }
+  return format;
+}
 
 export function formatKm(value: number): string {
-  return `${kmFmt.format(value)} km`;
+  return `${numberFormat('km', { maximumFractionDigits: 0 }).format(value)} km`;
 }
 
 export function formatDeg(value: number): string {
-  return `${degFmt.format(value)}°`;
+  return `${numberFormat('deg', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)}°`;
 }
 
 export function formatLat(value: number): string {
-  return `${degFmt.format(Math.abs(value))}° ${value >= 0 ? 'N' : 'S'}`;
+  const hemi = value >= 0 ? t('hemi.n') : t('hemi.s');
+  return `${numberFormat('deg', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(value))}° ${hemi}`;
 }
 
 export function formatLon(value: number): string {
-  return `${degFmt.format(Math.abs(value))}° ${value >= 0 ? 'E' : 'O'}`;
+  const hemi = value >= 0 ? t('hemi.e') : t('hemi.w');
+  return `${numberFormat('deg', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(value))}° ${hemi}`;
 }
 
 export function formatSpeed(value: number): string {
-  return `${speedFmt.format(value)} km/s`;
+  return `${numberFormat('speed', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} km/s`;
 }
 
 export function formatEcc(value: number): string {
-  return eccFmt.format(value);
+  return numberFormat('ecc', { minimumFractionDigits: 4, maximumFractionDigits: 5 }).format(value);
 }
 
 export function formatCount(value: number): string {
-  return countFmt.format(value);
+  return numberFormat('count', {}).format(value);
 }
 
 export function formatPeriod(minutes: number): string {
   const total = Math.max(0, Math.round(minutes));
   const hours = Math.floor(total / 60);
   const mins = total % 60;
-  if (hours <= 0) return `${mins} min`;
-  return `${hours} h ${String(mins).padStart(2, '0')} min`;
+  if (hours <= 0) return t('period.min', { mins });
+  return t('period.hm', { hours, mins: String(mins).padStart(2, '0') });
 }
 
 export function formatClock(date: Date): string {
-  return `${clockFmt.format(date)} UTC`;
+  return `${dateFormat('clock', {
+    timeZone: 'UTC',
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).format(date)} UTC`;
 }
 
 export function formatEpoch(ms: number): string {
-  return `${epochFmt.format(new Date(ms))} UTC`;
+  return `${dateFormat('epoch', {
+    timeZone: 'UTC',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(ms))} UTC`;
 }
 
 export function orbitDataLabel(generated: string, now = Date.now()): { text: string; stale: boolean; title: string } {
   const date = new Date(generated);
   if (Number.isNaN(date.getTime())) {
-    return {
-      text: 'Données orbitales non datées',
-      stale: true,
-      title: 'La date de récupération des éléments est inconnue.',
-    };
+    return { text: t('orbit.undated'), stale: true, title: t('orbit.undatedTitle') };
   }
   const when = formatEpoch(date.getTime());
   const stale = now - date.getTime() > ORBIT_STALE_MS;
   return {
-    text: stale ? `Données orbitales du ${when} — plus de 3 jours` : `Données orbitales du ${when}`,
+    text: t(stale ? 'orbit.stale' : 'orbit.fresh', { when }),
     stale,
-    title: stale
-      ? 'Ces éléments ont plus de trois jours. La position reste indicative.'
-      : 'Date de récupération des éléments CelesTrak.',
+    title: t(stale ? 'orbit.staleTitle' : 'orbit.freshTitle'),
   };
 }
 
@@ -96,11 +106,11 @@ export function sourceStatus(source: string, generated: string): { label: string
   const date = new Date(generated);
   const when = Number.isNaN(date.getTime()) ? '' : formatEpoch(date.getTime());
   const lower = source.toLowerCase();
-  let label = 'CelesTrak';
-  if (lower.includes('direct')) label = 'CelesTrak · direct';
-  else if (lower.includes('partiel')) label = 'CelesTrak · partiel';
+  let label = t('source.celestrak');
+  if (lower.includes('direct')) label = t('source.direct');
+  else if (lower.includes('partiel')) label = t('source.partial');
   return {
     label,
-    title: when ? `${source} — récupéré ${when}` : source,
+    title: when ? t('source.fetched', { source, when }) : source,
   };
 }

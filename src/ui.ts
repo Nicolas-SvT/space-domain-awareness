@@ -1,9 +1,13 @@
-import { formatClock, formatCount, formatDeg, formatEcc, formatEpoch, formatKm, formatLat, formatLon, formatPeriod, formatSpeed, orbitDataLabel } from './format.ts';
-import { GROUP_LABEL, regimeLabel } from './presentation.ts';
+import { formatClock, formatCount, formatDeg, formatEcc, formatEpoch, formatKm, formatLat, formatLon, formatPeriod, formatSpeed, orbitDataLabel, sourceStatus } from './format.ts';
+import { intlLocale, onLang, setLang, t, type MessageKey } from './i18n.ts';
+import { groupLabel, regimeLabel } from './presentation.ts';
 import { cosparId } from './regime.ts';
 import type { DiscosRecord } from './discos.ts';
 import type { ColorMode, FilterState, GroupId, LiveFix, Regime, SatObject, ViewPreset } from './types.ts';
 import { GROUPS, REGIMES, defaultFilters } from './types.ts';
+
+export type DiscosMode = 'direct' | 'embarqué' | 'absent' | 'pending';
+export type DiscosNote = 'none' | 'cors' | 'auth' | 'down' | null;
 
 export interface SearchHit {
   id: number;
@@ -32,6 +36,20 @@ export class Ui {
   private scrubbing = false;
   private activeResult = -1;
   private hits: SearchHit[] = [];
+  private playing = true;
+  private shown = 0;
+  private total = 0;
+  private rawSource = '';
+  private generated = '';
+  private panelSat: SatObject | null = null;
+  private discosRecord: DiscosRecord | null = null;
+  private discosMode: DiscosMode = 'absent';
+  private discosNote: DiscosNote = null;
+  private discosBundled = false;
+  private discosOpen = false;
+  private discosStatus: MessageKey | '' = '';
+  private loaderKey: MessageKey | null = null;
+  private loaderVars: Record<string, string | number> | undefined;
 
   constructor(private readonly handlers: UiHandlers) {
     this.bind();
@@ -104,20 +122,28 @@ export class Ui {
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-quick]')) {
       button.addEventListener('click', () => this.handlers.onQuick(button.dataset.quick as 'iss' | 'gps'));
     }
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-set-lang]')) {
+      button.addEventListener('click', () => {
+        const next = button.dataset.setLang;
+        if (next === 'en' || next === 'fr') setLang(next);
+      });
+    }
+    onLang(() => this.refreshLocale());
+    this.setPlaying(true);
     byId('discos-save').addEventListener('click', () => {
       const input = byId<HTMLInputElement>('discos-token');
       const value = input.value.trim();
       if (!value) {
-        byId('discos-settings-status').textContent = 'Collez un jeton avant d’enregistrer.';
+        this.paintDiscosStatus('token.missing');
         return;
       }
       input.value = '';
-      byId('discos-settings-status').textContent = 'Jeton enregistré dans ce navigateur uniquement.';
+      this.paintDiscosStatus('token.savedOnly');
       this.handlers.onDiscosSave(value);
     });
     byId('discos-clear').addEventListener('click', () => {
       byId<HTMLInputElement>('discos-token').value = '';
-      byId('discos-settings-status').textContent = 'Jeton effacé de ce navigateur.';
+      this.paintDiscosStatus('token.cleared');
       this.handlers.onDiscosClear();
     });
 
@@ -164,21 +190,24 @@ export class Ui {
     });
   }
 
-  setLoader(text: string | null): void {
+  setLoader(key: MessageKey | null, vars?: Record<string, string | number>): void {
     const loader = byId('loader');
-    if (text === null) {
+    this.loaderKey = key;
+    this.loaderVars = vars;
+    if (key === null) {
       loader.classList.add('is-done');
       window.setTimeout(() => loader.setAttribute('hidden', ''), 450);
       return;
     }
     loader.hidden = false;
     loader.classList.remove('is-done');
-    byId('loader-text').textContent = text;
+    byId('loader-text').textContent = t(key, vars);
   }
 
   setPlaying(playing: boolean): void {
+    this.playing = playing;
     const button = byId('btn-play');
-    button.textContent = playing ? 'Pause' : 'Lecture';
+    button.textContent = t(playing ? 'play.pause' : 'play.play');
     button.setAttribute('aria-pressed', playing ? 'true' : 'false');
   }
 
@@ -205,9 +234,11 @@ export class Ui {
   private sourceTitle = '';
 
   setShown(shown: number, total: number): void {
+    this.shown = shown;
+    this.total = total;
     this.shownLabel = shown === total
-      ? `${formatCount(total)} objets`
-      : `${formatCount(shown)} / ${formatCount(total)}`;
+      ? t('objects.all', { n: formatCount(total) })
+      : t('objects.some', { shown: formatCount(shown), total: formatCount(total) });
     this.renderCredits();
   }
 
@@ -222,9 +253,12 @@ export class Ui {
     }
   }
 
-  setSource(label: string, title: string, generated: string): void {
-    this.sourceLabel = label;
-    this.sourceTitle = title;
+  setSource(source: string, generated: string): void {
+    this.rawSource = source;
+    this.generated = generated;
+    const status = sourceStatus(source, generated);
+    this.sourceLabel = status.label;
+    this.sourceTitle = status.title;
     this.renderCredits();
     const freshness = orbitDataLabel(generated);
     const node = byId('data-freshness');
@@ -237,9 +271,10 @@ export class Ui {
   private renderCredits(): void {
     const node = byId('credits');
     const parts = [this.shownLabel, this.sourceLabel].filter(Boolean);
-    node.textContent = parts.join(' · ');
-    node.title = [this.sourceTitle, 'TLE publiques. Ne remplace pas un catalogue opérationnel.'].filter(Boolean).join(' ');
-    byId('btn-filters').title = parts.length ? `Filtres · ${parts.join(' · ')}` : 'Filtres';
+    const detail = parts.join(' · ');
+    node.textContent = detail;
+    node.title = [this.sourceTitle, t('source.disclaimer')].filter(Boolean).join(' ');
+    byId('btn-filters').title = detail ? t('filters.with', { detail }) : t('filters.button');
   }
 
   setResults(hits: SearchHit[]): void {
@@ -254,7 +289,7 @@ export class Ui {
       list.hidden = false;
       const empty = document.createElement('p');
       empty.className = 'empty';
-      empty.textContent = 'Aucun objet';
+      empty.textContent = t('results.empty');
       list.append(empty);
       return;
     }
@@ -276,6 +311,7 @@ export class Ui {
   }
 
   openPanel(sat: SatObject): void {
+    this.panelSat = sat;
     const panel = byId('panel');
     panel.hidden = false;
     byId('panel-name').textContent = sat.n;
@@ -291,12 +327,12 @@ export class Ui {
     const ageDays = (Date.now() - sat.epochMs) / 86400000;
     if (ageDays > 21) {
       note.hidden = false;
-      note.textContent = 'Éléments de plus de 21 jours : la position SGP4 est indicative.';
+      note.textContent = t('epoch.old');
     } else {
       note.hidden = true;
       note.textContent = '';
     }
-    const meta = [regimeLabel(sat), ...sat.g.map((group) => GROUP_LABEL[group])];
+    const meta = [regimeLabel(sat), ...sat.g.map((group) => groupLabel(group))];
     byId('panel-meta').textContent = meta.join(' · ');
   }
 
@@ -313,23 +349,28 @@ export class Ui {
   }
 
   setDiscosStored(stored: boolean): void {
-    const status = byId('discos-settings-status');
-    if (!status.textContent) status.textContent = stored ? 'Jeton enregistré dans ce navigateur.' : '';
+    if (!this.discosStatus) this.paintDiscosStatus(stored ? 'token.stored' : '');
   }
 
-  setDiscos(record: DiscosRecord | null, mode: 'direct' | 'embarqué' | 'absent' | 'pending', message: string | null): void {
+  setDiscos(record: DiscosRecord | null, mode: DiscosMode, note: DiscosNote, bundled = false): void {
+    this.discosOpen = true;
+    this.discosRecord = record;
+    this.discosMode = mode;
+    this.discosNote = note;
+    this.discosBundled = bundled;
     const source = byId('panel-sources');
-    const titles: Record<typeof mode, string> = {
-      direct: 'Caractéristiques ESA DISCOS, requête directe.',
-      embarqué: 'Caractéristiques ESA DISCOS, fichier embarqué.',
-      pending: 'Interrogation ESA DISCOS…',
-      absent: 'Orbite propagée depuis les TLE CelesTrak.',
+    const titles: Record<DiscosMode, MessageKey> = {
+      direct: 'discos.mode.direct',
+      embarqué: 'discos.mode.bundled',
+      pending: 'discos.mode.pending',
+      absent: 'discos.mode.absent',
     };
-    source.textContent = record ? 'CelesTrak · DISCOS' : 'CelesTrak';
-    source.title = titles[mode];
-    const note = byId('discos-note');
-    note.hidden = !message;
-    note.textContent = message ?? '';
+    source.textContent = record ? t('discos.with') : t('source.celestrak');
+    source.title = t(titles[mode]);
+    const message = discosMessage(note, bundled);
+    const noteNode = byId('discos-note');
+    noteNode.hidden = !message;
+    noteNode.textContent = message ?? '';
     const block = byId('discos-block');
     text('d-class', record ? classLabel(record.objectClass) : null);
     text('d-mass', record?.massKg != null ? massLabel(record.massKg) : null);
@@ -346,7 +387,25 @@ export class Ui {
   }
 
   closePanel(): void {
+    this.panelSat = null;
+    this.discosOpen = false;
     byId('panel').hidden = true;
+  }
+
+  private paintDiscosStatus(key: MessageKey | ''): void {
+    this.discosStatus = key;
+    byId('discos-settings-status').textContent = key ? t(key) : '';
+  }
+
+  private refreshLocale(): void {
+    this.setPlaying(this.playing);
+    if (this.total) this.setShown(this.shown, this.total);
+    if (this.generated) this.setSource(this.rawSource, this.generated);
+    if (this.panelSat) this.openPanel(this.panelSat);
+    if (this.discosOpen) this.setDiscos(this.discosRecord, this.discosMode, this.discosNote, this.discosBundled);
+    if (this.discosStatus) this.paintDiscosStatus(this.discosStatus);
+    if (this.loaderKey) byId('loader-text').textContent = t(this.loaderKey, this.loaderVars);
+    this.setResults(this.hits);
   }
 
   setTag(text: string | null, x: number, y: number): void {
@@ -384,44 +443,57 @@ export class Ui {
   }
 }
 
-const CLASS_FR: Record<string, string> = {
-  Payload: 'Charge utile',
-  'Rocket Body': 'Corps de lanceur',
-  'Rocket Debris': 'Débris de lanceur',
-  Debris: 'Débris',
-  'Mission Related Object': 'Objet lié à la mission',
-  Unknown: 'Inconnu',
+const CLASS_KEY: Record<string, MessageKey> = {
+  Payload: 'class.payload',
+  'Rocket Body': 'class.rocket',
+  'Rocket Debris': 'class.rocketDebris',
+  Debris: 'class.debris',
+  'Mission Related Object': 'class.mission',
+  Unknown: 'class.unknown',
 };
 
+function metresFormat(): Intl.NumberFormat {
+  return new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 2 });
+}
+
 function massLabel(kg: number): string {
-  const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: kg >= 100 ? 0 : 2 });
+  const fmt = new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: kg >= 100 ? 0 : 2 });
   return `${fmt.format(kg)} kg`;
 }
 
 function classLabel(value: string | null): string | null {
   if (!value) return null;
-  return CLASS_FR[value] ?? value;
+  const key = CLASS_KEY[value];
+  return key ? t(key) : value;
 }
 
 function dimensionsLabel(record: DiscosRecord): string | null {
-  const metres = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+  const metres = metresFormat();
   const parts: string[] = [];
   if (record.diameterM != null) parts.push(`Ø ${metres.format(record.diameterM)} m`);
   const box = [record.lengthM, record.widthM, record.heightM, record.depthM].filter(
     (value): value is number => value != null,
   );
   if (box.length) parts.push(`${box.map((value) => metres.format(value)).join(' × ')} m`);
-  if (record.spanM != null) parts.push(`envergure ${metres.format(record.spanM)} m`);
+  if (record.spanM != null) parts.push(t('dim.span', { n: metres.format(record.spanM) }));
   return parts.length ? parts.join(' · ') : null;
 }
 
 function crossSectionLabel(record: DiscosRecord): string | null {
-  const area = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+  const area = metresFormat();
   if (record.xSectAvgM2 == null && record.xSectMinM2 == null && record.xSectMaxM2 == null) return null;
-  const average = record.xSectAvgM2 != null ? `${area.format(record.xSectAvgM2)} m²` : '—';
+  const avg = record.xSectAvgM2 != null ? `${area.format(record.xSectAvgM2)} m²` : '—';
   const min = record.xSectMinM2 != null ? area.format(record.xSectMinM2) : '—';
   const max = record.xSectMaxM2 != null ? area.format(record.xSectMaxM2) : '—';
-  return `${average} (min ${min} · max ${max})`;
+  return t('xsec.value', { avg, min, max });
+}
+
+function discosMessage(note: DiscosNote, bundled: boolean): string | null {
+  if (!note) return null;
+  if (note === 'none') return t('discos.none');
+  const fallback = t(bundled ? 'discos.fallback.yes' : 'discos.fallback.no');
+  const lead = note === 'cors' ? t('discos.cors') : note === 'auth' ? t('discos.auth') : t('discos.down');
+  return `${lead} ${fallback}`;
 }
 
 function launchLabel(record: DiscosRecord): string | null {

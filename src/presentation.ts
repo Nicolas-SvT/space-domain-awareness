@@ -1,3 +1,4 @@
+import { t } from './i18n.ts';
 import type { ColorMode, GroupId, Regime, SatObject } from './types.ts';
 
 const teal = [0 / 255, 180 / 255, 216 / 255] as [number, number, number];
@@ -21,20 +22,13 @@ export const GROUP_COLOR: Record<GroupId, [number, number, number]> = {
   debris: graphite,
 };
 
-export const REGIME_HINT: Record<Regime, string> = {
-  LEO: 'orbite basse',
-  MEO: 'orbite moyenne',
-  GEO: 'géosynchrone',
-  HEO: 'haute excentrique',
-};
-
-export const GROUP_LABEL: Record<GroupId, string> = {
-  actifs: 'Actifs',
-  stations: 'Stations',
-  gnss: 'GNSS',
-  geo: 'Ceinture GEO',
-  debris: 'Débris',
-};
+export function groupLabel(id: GroupId): string {
+  if (id === 'actifs') return t('group.actifs');
+  if (id === 'stations') return t('group.stations');
+  if (id === 'gnss') return t('group.gnss');
+  if (id === 'geo') return t('group.geo');
+  return t('group.debris');
+}
 
 const GROUP_PRIORITY: GroupId[] = ['stations', 'debris', 'gnss', 'geo', 'actifs'];
 
@@ -51,11 +45,11 @@ export function colorOf(sat: SatObject, mode: ColorMode): [number, number, numbe
 }
 
 export function regimeLabel(sat: Pick<SatObject, 'regime' | 'inclinationDeg'>): string {
-  if (sat.regime === 'GEO' && sat.inclinationDeg >= 5) return 'GEO inclinée';
-  if (sat.regime === 'LEO') return 'LEO — orbite basse';
-  if (sat.regime === 'MEO') return 'MEO — orbite moyenne';
-  if (sat.regime === 'GEO') return 'GEO — géosynchrone';
-  return 'HEO — orbite haute excentrique';
+  if (sat.regime === 'GEO' && sat.inclinationDeg >= 5) return t('regime.geoInclined');
+  if (sat.regime === 'LEO') return t('regime.leo');
+  if (sat.regime === 'MEO') return t('regime.meo');
+  if (sat.regime === 'GEO') return t('regime.geo');
+  return t('regime.heo');
 }
 
 export function cssColor(rgb: [number, number, number]): string {

@@ -323,13 +323,45 @@ h2 {
 .speeds { flex-wrap: wrap; }
 .speeds button { padding: 4px 6px; font-size: 11px; }
 .attribution {
-  flex: 1 0 100%;
+  flex: 1 1 auto;
   margin: 0;
   font-size: 10px;
   letter-spacing: 0.03em;
   color: var(--muted);
 }
+.freshness { flex: 1 0 100%; }
 .freshness.is-stale { color: var(--gold); }
+.foot-row {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.lang {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  flex: 0 0 auto;
+}
+.lang button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  opacity: 0.45;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+.lang button[aria-pressed='true'] {
+  opacity: 0.9;
+  color: var(--text);
+}
+.lang span {
+  color: var(--muted);
+  opacity: 0.35;
+  font-size: 10px;
+}
 
 #webgl-fallback[hidden] { display: none; }
 #webgl-fallback:not([hidden]) {

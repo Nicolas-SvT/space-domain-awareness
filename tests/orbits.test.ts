@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { orbitDataLabel } from '../src/format.ts';
+import { applyLang } from '../src/i18n.ts';
 import {
   ORBIT_S_MAXAGE_SEC,
   ORBIT_SWR_SEC,
@@ -63,15 +64,22 @@ test('deux groupes fusionnent le même NORAD', () => {
 
 test('la date affichée et l’alerte des 3 jours', () => {
   const now = Date.parse('2026-12-06T12:00:00.000Z');
+  applyLang('en');
   const fresh = orbitDataLabel('2026-12-06T09:30:00.000Z', now);
   assert.equal(fresh.stale, false);
-  assert.match(fresh.text, /^Données orbitales du /);
-  assert.doesNotMatch(fresh.text, /3 jours/);
+  assert.match(fresh.text, /^Orbital data from /);
+  assert.doesNotMatch(fresh.text, /3 days/);
 
   const edge = orbitDataLabel('2026-12-03T12:00:00.000Z', now);
   assert.equal(edge.stale, false);
 
   const old = orbitDataLabel('2026-12-03T11:59:00.000Z', now);
   assert.equal(old.stale, true);
-  assert.match(old.text, /plus de 3 jours/);
+  assert.match(old.text, /older than 3 days/);
+
+  applyLang('fr');
+  const frOld = orbitDataLabel('2026-12-03T11:59:00.000Z', now);
+  assert.match(frOld.text, /^Données orbitales du /);
+  assert.match(frOld.text, /plus de 3 jours/);
+  applyLang('en');
 });
