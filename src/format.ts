@@ -1,3 +1,5 @@
+import { ORBIT_STALE_MS } from './orbits.ts';
+
 const kmFmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 const degFmt = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const speedFmt = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -70,6 +72,26 @@ export function formatEpoch(ms: number): string {
   return `${epochFmt.format(new Date(ms))} UTC`;
 }
 
+export function orbitDataLabel(generated: string, now = Date.now()): { text: string; stale: boolean; title: string } {
+  const date = new Date(generated);
+  if (Number.isNaN(date.getTime())) {
+    return {
+      text: 'Données orbitales non datées',
+      stale: true,
+      title: 'La date de récupération des éléments est inconnue.',
+    };
+  }
+  const when = formatEpoch(date.getTime());
+  const stale = now - date.getTime() > ORBIT_STALE_MS;
+  return {
+    text: stale ? `Données orbitales du ${when} — plus de 3 jours` : `Données orbitales du ${when}`,
+    stale,
+    title: stale
+      ? 'Ces éléments ont plus de trois jours. La position reste indicative.'
+      : 'Date de récupération des éléments CelesTrak.',
+  };
+}
+
 export function sourceStatus(source: string, generated: string): { label: string; title: string } {
   const date = new Date(generated);
   const when = Number.isNaN(date.getTime()) ? '' : formatEpoch(date.getTime());
@@ -79,6 +101,6 @@ export function sourceStatus(source: string, generated: string): { label: string
   else if (lower.includes('partiel')) label = 'CelesTrak · partiel';
   return {
     label,
-    title: when ? `${source} — publié ${when}` : source,
+    title: when ? `${source} — récupéré ${when}` : source,
   };
 }

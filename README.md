@@ -111,15 +111,40 @@ BASE_PATH=/visualiseur npm run build
 
 Sans `BASE_PATH`, les URLs du build sont relatives (`./`). Sur mobile, un doigt orbite et deux doigts zooment. Sans WebGL, un message remplace la scène.
 
-## Données
+## Mise à jour des données
 
-Au démarrage, l’application charge le catalogue embarqué (`public/data/catalog.json`), puis tente de le remplacer par un téléchargement direct depuis [CelesTrak](https://celestrak.org) (groupes active, stations, gnss, geo, et débris Iridium 33, Cosmos 2251, Fengyun 1C). Si CelesTrak est injoignable ou bloqué, le catalogue embarqué reste affiché.
+Les visiteurs ne téléchargent pas [CelesTrak](https://celestrak.org) eux-mêmes. Au démarrage, le navigateur interroge `/api/orbits?group=…`. Cette fonction Vercel récupère les éléments GP (TLE) du groupe demandé. La réponse est mise en cache sur le CDN, donc tout le monde reçoit la même copie :
 
-Pour rafraîchir le jeu embarqué :
+```
+Cache-Control: public, max-age=0, s-maxage=14400, stale-while-revalidate=7200
+```
+
+`max-age=0` évite qu’un navigateur garde sa propre copie. Le CDN la sert pendant 4 heures, puis peut encore la resservir 2 heures le temps d’un seul rafraîchissement. Un même groupe n’est donc pas redemandé à CelesTrak avant environ 4 heures, au-dessus du délai d’environ 2 heures de sa politique d’usage. Une erreur CelesTrak n’est pas mise en cache.
+
+Seuls les groupes du visualiseur sont acceptés : `active`, `stations`, `gnss`, `geo`, `iridium-33-debris`, `cosmos-2251-debris`, `fengyun-1c-debris`. Tout autre paramètre est refusé, pour qu’une URL différente ne force pas un nouveau téléchargement.
+
+Si le point d’accès ne répond pas, le visualiseur garde l’instantané `public/data/catalog.json`. L’appel direct du navigateur vers CelesTrak n’existe qu’avec `npm run dev`. Chaque groupe y est mémorisé dans le `sessionStorage` pendant 2 heures.
+
+Sous la barre de temps, la ligne « Données orbitales du … » donne l’instant de récupération le plus ancien parmi les groupes chargés. Passé 3 jours, elle passe en or et indique que les éléments ont plus de 3 jours. Le détail (cache, direct ou fichier) reste dans « Sources », au bas des filtres.
+
+### Instantané de secours
 
 ```bash
-npm run fetch-data
+npm run refresh-catalog
 ```
+
+La commande réécrit `public/data/catalog.json`. Elle contacte chaque groupe une fois, dans l’ordre, et ne remplace le fichier que si tous les groupes ont répondu. Ne pas la relancer dans les 2 heures. La lancer avant une publication, ou chaque semaine, pour que le repli reste récent si le point d’accès est indisponible. `npm run fetch-data` exécute le même script.
+
+### ESA DISCOS
+
+Les fiches DISCOS ne passent pas par ce point d’accès. Elles restent le fichier `public/data/discos.json`, à rafraîchir environ une fois par semaine, puis à embarquer dans un nouveau build :
+
+```bash
+DISCOS_TOKEN="votre-jeton" npm run fetch-discos
+npm run build
+```
+
+Sans `DISCOS_TOKEN`, le script ne télécharge rien et ne modifie pas le fichier. Le jeton n’est jamais écrit dans le dépôt.
 
 ## ESA DISCOS
 
@@ -129,7 +154,7 @@ Deux modes coexistent.
 
 ### Fichier préchargé
 
-Un jeton personnel gratuit se crée dans DISCOSweb (compte Space Debris, page d’accès API). Il sert uniquement à la commande ci-dessous, via la variable d’environnement `DISCOS_TOKEN` :
+Le rafraîchissement hebdomadaire est décrit dans [Mise à jour des données](#mise-à-jour-des-données). Un jeton personnel gratuit se crée dans DISCOSweb (compte Space Debris, page d’accès API). Il sert uniquement à la commande ci-dessous, via la variable d’environnement `DISCOS_TOKEN` :
 
 ```bash
 DISCOS_TOKEN="votre-jeton" npm run fetch-discos

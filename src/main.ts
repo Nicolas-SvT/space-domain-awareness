@@ -3,7 +3,7 @@ import './style.css';
 import * as satellite from 'satellite.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { asset, buildCatalog, loadFallback, loadLive, type BuiltCatalog } from './catalog.ts';
+import { asset, buildCatalog, loadFallback, loadPublished, type BuiltCatalog } from './catalog.ts';
 import { isEmbedSearch } from './deploy.ts';
 import { RE_KM, SIDEREAL_DAY_S, eciToThree } from './coords.ts';
 import {
@@ -418,7 +418,7 @@ async function install(built: BuiltCatalog): Promise<void> {
   const counts = inventory(built.objects);
   ui.setInventory(counts.regimes, counts.groups);
   const status = sourceStatus(built.source, built.generated);
-  ui.setSource(status.label, status.title);
+  ui.setSource(status.label, status.title, built.generated);
   if (previousId !== null) {
     const match = built.objects.findIndex((sat) => sat.id === previousId);
     selected = match >= 0 ? match : null;
@@ -632,11 +632,11 @@ async function boot(): Promise<void> {
   ui.setLoader(null);
 
   try {
-    const live = buildCatalog(await loadLive());
+    const live = buildCatalog(await loadPublished());
     const actifs = live.objects.filter((sat) => sat.g.includes('actifs')).length;
     if (actifs > 5000) await install(live);
   } catch {
-    // Le catalogue embarqué reste affiché si CelesTrak est injoignable.
+    // Le point d’accès ou, en développement, CelesTrak est injoignable : l’instantané reste affiché.
   }
 }
 

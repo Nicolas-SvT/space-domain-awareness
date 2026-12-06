@@ -1,4 +1,4 @@
-import { formatClock, formatCount, formatDeg, formatEcc, formatEpoch, formatKm, formatLat, formatLon, formatPeriod, formatSpeed } from './format.ts';
+import { formatClock, formatCount, formatDeg, formatEcc, formatEpoch, formatKm, formatLat, formatLon, formatPeriod, formatSpeed, orbitDataLabel } from './format.ts';
 import { GROUP_LABEL, regimeLabel } from './presentation.ts';
 import { cosparId } from './regime.ts';
 import type { DiscosRecord } from './discos.ts';
@@ -222,10 +222,16 @@ export class Ui {
     }
   }
 
-  setSource(label: string, title: string): void {
+  setSource(label: string, title: string, generated: string): void {
     this.sourceLabel = label;
     this.sourceTitle = title;
     this.renderCredits();
+    const freshness = orbitDataLabel(generated);
+    const node = byId('data-freshness');
+    node.hidden = false;
+    node.textContent = freshness.text;
+    node.title = freshness.title;
+    node.classList.toggle('is-stale', freshness.stale);
   }
 
   private renderCredits(): void {

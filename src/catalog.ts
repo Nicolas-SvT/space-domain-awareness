@@ -1,50 +1,19 @@
 import * as satellite from 'satellite.js';
 import type { SatRec } from 'satellite.js';
+import {
+  CELESTRAK_MIN_INTERVAL_MS,
+  CELESTRAK_USER_AGENT,
+  ORBIT_SOURCES,
+  celestrakGroupUrl,
+  mergeTleGroups,
+  readOrbitPayload,
+} from './orbits.ts';
 import { elementsFromSatrec } from './regime.ts';
-import type { CatalogFile, CatalogObject, GroupId, SatObject } from './types.ts';
+import type { CatalogFile, GroupId, SatObject } from './types.ts';
 import { GROUPS } from './types.ts';
-
-const LIVE_SOURCES: { id: GroupId; group: string }[] = [
-  { id: 'actifs', group: 'active' },
-  { id: 'stations', group: 'stations' },
-  { id: 'gnss', group: 'gnss' },
-  { id: 'geo', group: 'geo' },
-  { id: 'debris', group: 'iridium-33-debris' },
-  { id: 'debris', group: 'cosmos-2251-debris' },
-  { id: 'debris', group: 'fengyun-1c-debris' },
-];
 
 export function asset(path: string): string {
   return `${import.meta.env.BASE_URL}${path.replace(/^\//, '')}`;
-}
-
-export function parseTle(text: string): { n: string; id: number; l1: string; l2: string }[] {
-  const lines = text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-  const out: { n: string; id: number; l1: string; l2: string }[] = [];
-  let i = 0;
-  while (i < lines.length) {
-    if (lines[i].startsWith('1 ') && lines[i + 1]?.startsWith('2 ')) {
-      const l1 = lines[i];
-      const l2 = lines[i + 1];
-      const id = Number(l1.slice(2, 7));
-      out.push({ n: `NORAD ${id}`, id, l1, l2 });
-      i += 2;
-      continue;
-    }
-    if (lines[i + 1]?.startsWith('1 ') && lines[i + 2]?.startsWith('2 ')) {
-      const l1 = lines[i + 1];
-      const l2 = lines[i + 2];
-      const id = Number(l1.slice(2, 7));
-      out.push({ n: lines[i].replace(/\s+/g, ' ').trim(), id, l1, l2 });
-      i += 3;
-      continue;
-    }
-    i += 1;
-  }
-  return out;
 }
 
 function isGroupId(value: string): value is GroupId {
@@ -59,41 +28,107 @@ export async function loadFallback(): Promise<CatalogFile> {
   return data;
 }
 
-export async function loadLive(timeoutMs = 20000): Promise<CatalogFile> {
-  const byId = new Map<number, CatalogObject>();
+const directCache = new Map<string, { at: number; tle: string }>();
+
+function rememberDirect(group: string, tle: string, at: number): void {
+  directCache.set(group, { at, tle });
+  try {
+    sessionStorage.setItem(`sda-tle:${group}`, JSON.stringify({ at, tle }));
+  } catch {
+    // sessionStorage peut être indisponible ou plein.
+  }
+}
+
+function recallDirect(group: string, now: number): { at: number; tle: string } | null {
+  const memory = directCache.get(group);
+  if (memory && now - memory.at < CELESTRAK_MIN_INTERVAL_MS) return memory;
+  try {
+    const raw = sessionStorage.getItem(`sda-tle:${group}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { at?: unknown; tle?: unknown };
+    if (typeof parsed.at !== 'number' || typeof parsed.tle !== 'string') return null;
+    if (now - parsed.at >= CELESTRAK_MIN_INTERVAL_MS) return null;
+    const hit = { at: parsed.at, tle: parsed.tle };
+    directCache.set(group, hit);
+    return hit;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchDirectGroup(group: string, timeoutMs: number): Promise<{ text: string; fetched: string }> {
+  const now = Date.now();
+  const cached = recallDirect(group, now);
+  if (cached) return { text: cached.tle, fetched: new Date(cached.at).toISOString() };
+  const response = await fetch(celestrakGroupUrl(group), {
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: { 'User-Agent': CELESTRAK_USER_AGENT, Accept: 'text/plain' },
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const text = await response.text();
+  if (!text.includes('1 ') || !text.includes('2 ')) throw new Error('format inattendu');
+  rememberDirect(group, text, now);
+  return { text, fetched: new Date(now).toISOString() };
+}
+
+async function loadGroups(
+  load: (source: (typeof ORBIT_SOURCES)[number]) => Promise<{ text: string; fetched: string }>,
+  sourceLabel: { full: string; partial: string },
+): Promise<CatalogFile> {
+  const parts: { id: GroupId; text: string; fetched: string }[] = [];
   const failures: string[] = [];
   await Promise.all(
-    LIVE_SOURCES.map(async (source) => {
-      const url = `https://celestrak.org/NORAD/elements/gp.php?GROUP=${encodeURIComponent(source.group)}&FORMAT=tle`;
+    ORBIT_SOURCES.map(async (source) => {
       try {
-        const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const text = await response.text();
-        if (!text.includes('1 ') || !text.includes('2 ')) throw new Error('format inattendu');
-        for (const obj of parseTle(text)) {
-          if (!Number.isFinite(obj.id) || obj.id <= 0) continue;
-          const existing = byId.get(obj.id);
-          if (existing) {
-            if (!existing.g.includes(source.id)) existing.g.push(source.id);
-            if (!obj.n.startsWith('NORAD ')) existing.n = obj.n;
-          } else {
-            byId.set(obj.id, { n: obj.n, id: obj.id, g: [source.id], l1: obj.l1, l2: obj.l2 });
-          }
-        }
+        const result = await load(source);
+        parts.push({ id: source.id, text: result.text, fetched: result.fetched });
       } catch (error) {
         failures.push(`${source.group}: ${error instanceof Error ? error.message : 'échec'}`);
       }
     }),
   );
-  const objects = [...byId.values()].sort((a, b) => a.id - b.id);
-  if (objects.length < 1000) {
-    throw new Error(failures[0] ?? 'catalogue direct trop petit');
-  }
+  const objects = mergeTleGroups(parts);
+  if (objects.length < 1000) throw new Error(failures[0] ?? 'catalogue trop petit');
+  const stamps = parts.map((part) => Date.parse(part.fetched)).filter((stamp) => !Number.isNaN(stamp));
   return {
-    generated: new Date().toISOString(),
-    source: failures.length ? 'CelesTrak GP (partiel)' : 'CelesTrak GP (direct)',
+    generated: new Date(stamps.length ? Math.min(...stamps) : Date.now()).toISOString(),
+    source: failures.length ? sourceLabel.partial : sourceLabel.full,
     objects,
   };
+}
+
+/** Copie CDN partagée. Échoue si le point d’accès est absent, pour laisser le repli s’appliquer. */
+export async function loadFromApi(timeoutMs = 20000): Promise<CatalogFile> {
+  return loadGroups(async (source) => {
+    const url = new URL('/api/orbits', window.location.origin);
+    url.searchParams.set('group', source.group);
+    const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const payload = readOrbitPayload(await response.json());
+    if (!payload || payload.group !== source.group) throw new Error('réponse inattendue');
+    return { text: payload.tle, fetched: payload.fetched };
+  }, { full: 'CelesTrak GP (cache)', partial: 'CelesTrak GP (cache partiel)' });
+}
+
+/** CelesTrak direct. Réservé au serveur de développement, avec un souvenir de 2 heures par groupe. */
+export async function loadLive(timeoutMs = 20000): Promise<CatalogFile> {
+  return loadGroups(
+    (source) => fetchDirectGroup(source.group, timeoutMs),
+    { full: 'CelesTrak GP (direct)', partial: 'CelesTrak GP (partiel)' },
+  );
+}
+
+/**
+ * Production : le point d’accès, puis l’instantané déjà affiché.
+ * Développement : le point d’accès, sinon CelesTrak direct.
+ */
+export async function loadPublished(timeoutMs = 20000): Promise<CatalogFile> {
+  try {
+    return await loadFromApi(timeoutMs);
+  } catch (error) {
+    if (import.meta.env.DEV) return loadLive(timeoutMs);
+    throw error instanceof Error ? error : new Error('cache indisponible');
+  }
 }
 
 export interface BuiltCatalog {

@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && vite build",
     "preview": "vite preview",
-    "fetch-data": "node scripts/fetch-catalog.mjs",
+    "fetch-data": "node --experimental-strip-types scripts/refresh-catalog.ts",
+    "refresh-catalog": "node --experimental-strip-types scripts/refresh-catalog.ts",
     "fetch-discos": "node --experimental-strip-types scripts/fetch-discos.ts",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json"

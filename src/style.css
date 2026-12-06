@@ -329,6 +329,7 @@ h2 {
   letter-spacing: 0.03em;
   color: var(--muted);
 }
+.freshness.is-stale { color: var(--gold); }
 
 #webgl-fallback[hidden] { display: none; }
 #webgl-fallback:not([hidden]) {
