@@ -266,11 +266,16 @@ export class Ui {
     }
   }
 
-  updateDynamics(fix: LiveFix | null): void {
+  updateDynamics(fix: LiveFix | null, range?: { perigeeKm: number; apogeeKm: number } | null): void {
     byId('v-alt').textContent = fix ? formatKm(fix.altitudeKm) : '—';
     byId('v-lat').textContent = fix ? formatLat(fix.latitudeDeg) : '—';
     byId('v-lon').textContent = fix ? formatLon(fix.longitudeDeg) : '—';
     byId('v-speed').textContent = fix ? formatSpeed(fix.speedKms) : '—';
+    if (!fix || !range) return;
+    const perigee = Math.min(range.perigeeKm, fix.altitudeKm);
+    const apogee = Math.max(range.apogeeKm, fix.altitudeKm);
+    byId('v-per').textContent = formatKm(perigee);
+    byId('v-apo').textContent = formatKm(apogee);
   }
 
   closePanel(): void {

@@ -6,7 +6,6 @@ import '@fontsource/ibm-plex-mono/500.css';
 import './style.css';
 
 import * as satellite from 'satellite.js';
-import type { SatRec } from 'satellite.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildCatalog, loadFallback, loadLive, type BuiltCatalog } from './catalog.ts';
@@ -14,12 +13,13 @@ import { RE_KM, SIDEREAL_DAY_S, eciToThree } from './coords.ts';
 import { createEarth, createStars, type EarthView } from './earth.ts';
 import { matchesQuery, objectVisible, searchRank } from './filters.ts';
 import { sourceStatus } from './format.ts';
+import { geodeticExtremes, geodeticFix } from './live.ts';
 import { colorOf } from './presentation.ts';
 import { Propagator } from './propagator.ts';
 import { SatelliteLayer } from './satellites.ts';
 import { sunDirectionThree } from './sun.ts';
 import { OrbitTracks } from './tracks.ts';
-import type { GroupId, LiveFix, Regime, SatObject, ViewPreset } from './types.ts';
+import type { GroupId, Regime, SatObject, ViewPreset } from './types.ts';
 import { Ui } from './ui.ts';
 
 const PRESET_DISTANCE: Record<ViewPreset, number> = {
@@ -77,6 +77,7 @@ let speed = 3600;
 let lastFrame = performance.now();
 let lastPropagated = Number.NaN;
 let lastTrackTime = Number.NaN;
+let extremes: { perigeeKm: number; apogeeKm: number } | null = null;
 const anchor = Date.now();
 let hoverX = 0;
 let hoverY = 0;
@@ -212,19 +213,6 @@ function positionSelected(timeMs: number): boolean {
   return true;
 }
 
-function liveFix(satrec: SatRec, timeMs: number): LiveFix | null {
-  const pv = satellite.propagate(satrec, new Date(timeMs));
-  if (!isVector(pv.position) || !isVector(pv.velocity)) return null;
-  const gmst = satellite.gstime(new Date(timeMs));
-  const geo = satellite.eciToGeodetic(pv.position, gmst);
-  return {
-    altitudeKm: geo.height,
-    latitudeDeg: satellite.degreesLat(geo.latitude),
-    longitudeDeg: satellite.degreesLong(geo.longitude),
-    speedKms: Math.hypot(pv.velocity.x, pv.velocity.y, pv.velocity.z),
-  };
-}
-
 function occulted(position: THREE.Vector3): boolean {
   rayOrigin.copy(camera.position);
   rayDir.copy(position).sub(rayOrigin);
@@ -306,6 +294,7 @@ function selectIndex(index: number | null, frameIt: boolean): void {
   selected = index;
   if (!catalog || !layer || index === null) {
     selected = null;
+    extremes = null;
     ui.closePanel();
     ui.setTag(null, 0, 0);
     tracks?.hide();
@@ -346,6 +335,7 @@ function refreshTracks(force: boolean): void {
   }
   if (!force && Math.abs(simTime - lastTrackTime) < 1000) return;
   const sat = catalog.objects[selected];
+  extremes = geodeticExtremes(catalog.satrecs[selected], sat.periodMin, simTime);
   const rgb = colorOf(sat, ui.filters.colorMode);
   tracks.setColor(new THREE.Color(rgb[0], rgb[1], rgb[2]).getHex());
   tracks.update(catalog.satrecs[selected], sat, simTime, ui.filters.showOrbit, ui.filters.showGround);
@@ -440,8 +430,8 @@ function updateSelectionVisual(): void {
     ui.setTag(null, 0, 0);
     return;
   }
-  const fix = liveFix(satrec, simTime);
-  ui.updateDynamics(fix);
+  const fix = geodeticFix(satrec, simTime);
+  ui.updateDynamics(fix, extremes);
   const ok = positionSelected(simTime);
   if (!ok) {
     layer.setMarker(null, [1, 1, 1]);

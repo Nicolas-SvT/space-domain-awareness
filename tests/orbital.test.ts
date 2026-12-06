@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as satellite from 'satellite.js';
 import { RE_KM, ecefToThree, eciToThree, latLonToThree, rotateEarth } from '../src/coords.ts';
+import { geodeticExtremes, geodeticFix } from '../src/live.ts';
 import { classify, elementsFromSatrec } from '../src/regime.ts';
 import { sunEci } from '../src/sun.ts';
 
@@ -64,6 +65,22 @@ test('latitude et longitude zéro tombent sur l’axe ECEF X', () => {
   assert.ok(Math.abs(point.z) < 1e-6);
   const north = latLonToThree(90, 0, RE_KM);
   assert.ok(Math.abs(north.y - RE_KM) < 1e-6);
+});
+
+test('l’altitude de l’ISS reste entre le périgée et l’apogée propagés', () => {
+  const iss = catalog.objects.find((object) => object.id === 25544);
+  assert.ok(iss);
+  const satrec = satellite.twoline2satrec(iss.l1, iss.l2);
+  const elements = elementsFromSatrec(satrec);
+  const start = Date.parse('2026-12-06T00:00:00Z');
+  for (let hour = 0; hour < 8; hour += 1) {
+    const time = start + hour * 3600 * 1000;
+    const fix = geodeticFix(satrec, time);
+    const range = geodeticExtremes(satrec, elements.periodMin, time);
+    assert.ok(fix && range);
+    assert.ok(fix.altitudeKm >= range.perigeeKm - 0.05, `alt ${fix.altitudeKm} < périgée ${range.perigeeKm}`);
+    assert.ok(fix.altitudeKm <= range.apogeeKm + 0.05, `alt ${fix.altitudeKm} > apogée ${range.apogeeKm}`);
+  }
 });
 
 test('le Soleil est sous l’équateur début décembre', () => {
