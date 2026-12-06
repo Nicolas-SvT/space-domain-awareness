@@ -4,6 +4,8 @@ import { groupLabel, regimeLabel } from './presentation.ts';
 import { cosparId } from './regime.ts';
 import type { DiscosRecord } from './discos.ts';
 import { EMPTY_GCAT, gcatView, type GcatFile } from './gcat.ts';
+import { monthIndex, type Camp } from './blocs.ts';
+import { presetRange, type LaunchReading } from './launches.ts';
 import type { ColorMode, FilterState, GroupId, LiveFix, Regime, SatObject, ViewPreset } from './types.ts';
 import { GROUPS, REGIMES, defaultFilters } from './types.ts';
 
@@ -30,6 +32,8 @@ export interface UiHandlers {
   onPreset: (preset: ViewPreset) => void;
   onDiscosSave: (token: string) => void;
   onDiscosClear: () => void;
+  onMode: (mode: 'orbits' | 'launches') => void;
+  onLaunch: () => void;
 }
 
 export class Ui {
@@ -52,6 +56,17 @@ export class Ui {
   private loaderKey: MessageKey | null = null;
   private loaderVars: Record<string, string | number> | undefined;
   private gcat: GcatFile = EMPTY_GCAT;
+  mode: 'orbits' | 'launches' = 'orbits';
+  readonly launch = {
+    reading: 'site' as LaunchReading,
+    military: false,
+    failures: false,
+    entrants: false,
+    camps: [] as Camp[],
+    start: monthIndex(2010, 1),
+    end: monthIndex(2026, 12),
+    playing: false,
+  };
 
   constructor(private readonly handlers: UiHandlers) {
     this.bind();
@@ -124,6 +139,74 @@ export class Ui {
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-quick]')) {
       button.addEventListener('click', () => this.handlers.onQuick(button.dataset.quick as 'iss' | 'gps'));
     }
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-app-mode]')) {
+      button.addEventListener('click', () => {
+        const mode = button.dataset.appMode === 'launches' ? 'launches' : 'orbits';
+        this.setMode(mode);
+        this.handlers.onMode(mode);
+      });
+    }
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-reading]')) {
+      button.addEventListener('click', () => {
+        this.launch.reading = (button.dataset.reading as LaunchReading) || 'site';
+        for (const item of document.querySelectorAll<HTMLButtonElement>('[data-reading]')) {
+          item.setAttribute('aria-pressed', item === button ? 'true' : 'false');
+        }
+        this.handlers.onLaunch();
+      });
+    }
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-window]')) {
+      button.addEventListener('click', () => {
+        const preset = button.dataset.window;
+        if (preset !== 'cold' && preset !== 'post' && preset !== 'new' && preset !== 'year') return;
+        const range = presetRange(preset);
+        this.launch.start = range.start;
+        this.launch.end = range.end;
+        this.launch.playing = false;
+        byId<HTMLInputElement>('win-start').value = String(range.start);
+        byId<HTMLInputElement>('win-end').value = String(range.end);
+        byId('launch-play').textContent = t('launch.play');
+        this.paintWindow();
+        this.handlers.onLaunch();
+      });
+    }
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-camp]')) {
+      button.addEventListener('click', () => {
+        const camp = button.dataset.camp as Camp;
+        const index = this.launch.camps.indexOf(camp);
+        if (index >= 0) this.launch.camps.splice(index, 1);
+        else this.launch.camps.push(camp);
+        button.setAttribute('aria-pressed', this.launch.camps.includes(camp) ? 'true' : 'false');
+        this.handlers.onLaunch();
+      });
+    }
+    for (const id of ['opt-military', 'opt-failures', 'opt-entrants'] as const) {
+      byId(id).addEventListener('change', () => {
+        this.launch.military = byId<HTMLInputElement>('opt-military').checked;
+        this.launch.failures = byId<HTMLInputElement>('opt-failures').checked;
+        this.launch.entrants = byId<HTMLInputElement>('opt-entrants').checked;
+        this.handlers.onLaunch();
+      });
+    }
+    for (const id of ['win-start', 'win-end']) {
+      byId(id).addEventListener('input', () => {
+        const start = Number(byId<HTMLInputElement>('win-start').value);
+        const end = Number(byId<HTMLInputElement>('win-end').value);
+        this.launch.start = Math.min(start, end);
+        this.launch.end = Math.max(start, end);
+        this.paintWindow();
+        this.handlers.onLaunch();
+      });
+    }
+    byId('launch-play').addEventListener('click', () => {
+      this.launch.playing = !this.launch.playing;
+      byId('launch-play').textContent = t(this.launch.playing ? 'launch.pause' : 'launch.play');
+    });
+    byId('site-clear').addEventListener('click', () => {
+      this.filters.siteNorads = null;
+      byId('site-clear').hidden = true;
+      this.handlers.onFilters();
+    });
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-set-lang]')) {
       button.addEventListener('click', () => {
         const next = button.dataset.setLang;
@@ -204,6 +287,55 @@ export class Ui {
     loader.hidden = false;
     loader.classList.remove('is-done');
     byId('loader-text').textContent = t(key, vars);
+  }
+
+  setMode(mode: 'orbits' | 'launches'): void {
+    this.mode = mode;
+    document.documentElement.classList.toggle('is-launches', mode === 'launches');
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-app-mode]')) {
+      button.setAttribute('aria-pressed', button.dataset.appMode === mode ? 'true' : 'false');
+    }
+  }
+
+  setSiteChip(name: string | null): void {
+    const button = byId('site-clear');
+    button.hidden = !name;
+    button.textContent = name ? t('launch.from', { name }) : '';
+  }
+
+  paintWindow(): void {
+    const start = indexLabel(this.launch.start);
+    const end = indexLabel(this.launch.end);
+    byId('window-label').textContent = `${start} – ${end}`;
+  }
+
+  paintBalance(share: Record<string, number>, timeline: { label: string; byBloc: Record<string, number> }[], color: (bloc: string) => string): void {
+    const total = Object.values(share).reduce((sum, value) => sum + value, 0) || 1;
+    const bar = byId('launch-share');
+    bar.replaceChildren();
+    for (const [bloc, count] of Object.entries(share)) {
+      if (!count) continue;
+      const block = document.createElement('b');
+      block.style.width = `${(count / total) * 100}%`;
+      block.style.background = color(bloc);
+      block.title = `${bloc} ${count}`;
+      bar.append(block);
+    }
+    const chart = byId('launch-chart');
+    chart.replaceChildren();
+    const peak = Math.max(1, ...timeline.map((bucket) => Object.values(bucket.byBloc).reduce((sum, value) => sum + value, 0)));
+    for (const bucket of timeline) {
+      const column = document.createElement('i');
+      column.title = bucket.label;
+      for (const [bloc, count] of Object.entries(bucket.byBloc)) {
+        if (!count) continue;
+        const block = document.createElement('b');
+        block.style.height = `${(count / peak) * 100}%`;
+        block.style.background = color(bloc);
+        column.append(block);
+      }
+      chart.append(column);
+    }
   }
 
   setPlaying(playing: boolean): void {
@@ -562,6 +694,10 @@ function gcatStatus(code: string): string {
 function joinParts(...parts: Array<string | null>): string | null {
   const values = parts.filter((part): part is string => Boolean(part && part.trim()));
   return values.length ? values.join(' · ') : null;
+}
+
+function indexLabel(index: number): string {
+  return String(1957 + Math.floor(index / 12));
 }
 
 function text(id: string, value: string | null): void {

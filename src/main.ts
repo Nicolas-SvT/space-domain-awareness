@@ -4,6 +4,11 @@ import * as satellite from 'satellite.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { asset, buildCatalog, loadFallback, loadPublished, type BuiltCatalog } from './catalog.ts';
+import { BLOC_COLOR, monthIndex } from './blocs.ts';
+import { LaunchColumns } from './columns.ts';
+import { EMPTY_GCAT, type GcatFile } from './gcat.ts';
+import { EMPTY_LAUNCHES, aggregate, type LaunchFile, type UpcomingLaunch } from './launches.ts';
+import { DensityShells } from './shells.ts';
 import { isEmbedSearch } from './deploy.ts';
 import { RE_KM, SIDEREAL_DAY_S, eciToThree } from './coords.ts';
 import {
@@ -17,7 +22,6 @@ import {
   type DiscosFile,
 } from './discos.ts';
 import { createEarth, createStars, type EarthView } from './earth.ts';
-import { type GcatFile } from './gcat.ts';
 import { matchesQuery, objectVisible, searchRank } from './filters.ts';
 import { applyDom, initLang } from './i18n.ts';
 import { geodeticExtremes, geodeticFix } from './live.ts';
@@ -162,11 +166,27 @@ const ui = new Ui({
     const satno = selected !== null ? catalog?.objects[selected]?.id : undefined;
     if (satno) void showDiscos(satno);
   },
+  onMode: (mode) => {
+    columns.group.visible = mode === 'launches';
+    if (mode === 'orbits') tracks?.hide();
+    applyFilters();
+    redrawLaunches();
+  },
+  onLaunch: () => redrawLaunches(),
 });
 
 ui.setPlaying(playing);
 ui.setSpeed(speed);
 ui.setDiscosStored(discosToken !== null);
+ui.paintWindow();
+
+const columns = new LaunchColumns();
+const shells = new DensityShells();
+let launches: LaunchFile = EMPTY_LAUNCHES;
+let upcoming: UpcomingLaunch[] = [];
+let gcatFile: GcatFile = EMPTY_GCAT;
+let launchClock = 0;
+let hoverOrbit: number | null = null;
 
 function resize(): void {
   const width = window.innerWidth;
@@ -365,9 +385,20 @@ function selectQuick(which: 'iss' | 'gps'): void {
   if (gps) selectIndex(gps.index, true);
 }
 
+function showOrbitFor(index: number | null): void {
+  if (!tracks || !catalog || index === null || !catalog.objects[index] || !catalog.satrecs[index] || ui.mode === 'launches') {
+    tracks?.hide();
+    return;
+  }
+  const sat = catalog.objects[index];
+  const rgb = colorOf(sat, ui.filters.colorMode);
+  tracks.setColor(new THREE.Color(rgb[0], rgb[1], rgb[2]).getHex());
+  tracks.update(catalog.satrecs[index], sat, simTime, true, false);
+}
+
 function refreshTracks(force: boolean): void {
   if (!tracks || !catalog || selected === null || !catalog.objects[selected] || !catalog.satrecs[selected]) {
-    tracks?.hide();
+    if (selected === null && hoverOrbit === null) tracks?.hide();
     return;
   }
   if (!force && Math.abs(simTime - lastTrackTime) < 1000) return;
@@ -513,6 +544,28 @@ function frame(now: number): void {
   earth.setSun(sun);
   earth.group.rotation.y = satellite.gstime(new Date(simTime));
   earth.setCloudPhase(((simTime / 1000) * (Math.PI * 2)) / (SIDEREAL_DAY_S * 12));
+  const distance = camera.position.length();
+  const shell = THREE.MathUtils.smoothstep(distance, RE_KM * 3.3, RE_KM * 8);
+  if (ui.mode === 'launches') {
+    shells.setAmount(0);
+    layer?.setPointAlpha(0.16);
+    if (ui.launch.playing) {
+      launchClock += dt;
+      if (launchClock > 0.75) {
+        launchClock = 0;
+        const limit = monthIndex(new Date().getUTCFullYear(), 12);
+        if (ui.launch.end >= limit) ui.launch.playing = false;
+        else {
+          ui.launch.start += 12;
+          ui.launch.end += 12;
+          redrawLaunches();
+        }
+      }
+    }
+  } else {
+    shells.setAmount(shell);
+    layer?.setPointAlpha(1 - shell * 0.92);
+  }
 
   if (propagator && simTime !== lastPropagated) {
     propagator.request(simTime);
@@ -527,8 +580,12 @@ function frame(now: number): void {
 
   if (hoverDirty) {
     hoverDirty = false;
-    const hit = pick(hoverX, hoverY);
+    const hit = ui.mode === 'orbits' ? pick(hoverX, hoverY) : null;
     canvas!.style.cursor = hit === null ? 'grab' : 'pointer';
+    if (ui.mode === 'orbits' && selected === null && hit !== hoverOrbit) {
+      hoverOrbit = hit;
+      showOrbitFor(hit);
+    }
   }
 
   renderer.render(scene, camera);
@@ -548,7 +605,19 @@ canvas.addEventListener('pointermove', (event) => {
   hoverDirty = true;
 });
 canvas.addEventListener('pointerup', (event) => {
-  if (dragged || event.button !== 0) return;
+  if (dragged || event.button !== 0 || !canvas) return;
+  if (ui.mode === 'launches') {
+    const rect = canvas.getBoundingClientRect();
+    const hit = columns.nearest(event.clientX, event.clientY, camera, rect, earth?.group.matrixWorld ?? new THREE.Matrix4());
+    if (hit?.siteId) {
+      focusSite(hit.siteId, hit.name);
+      ui.setTag(hit.note === 'construction' ? `${hit.name}` : `${hit.name} · ${hit.total}`, event.clientX - rect.left, event.clientY - rect.top);
+      return;
+    }
+    if (hit) ui.setTag(`${hit.name} · ${hit.note}`, event.clientX - rect.left, event.clientY - rect.top);
+    return;
+  }
+  hoverOrbit = null;
   selectIndex(pick(event.clientX, event.clientY), false);
 });
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
@@ -601,10 +670,64 @@ async function loadGcatBundle(): Promise<void> {
     const response = await fetch(asset('data/gcat.json'));
     if (!response.ok) return;
     const file = (await response.json()) as GcatFile;
-    if (file && file.objects && typeof file.objects === 'object') ui.setGcat(file);
+    if (file && file.objects && typeof file.objects === 'object') {
+      gcatFile = file;
+      ui.setGcat(file);
+    }
   } catch {
     // La fiche reste limitée aux TLE et à DISCOS si l’instantané GCAT est absent.
   }
+}
+
+async function loadLaunches(): Promise<void> {
+  try {
+    const response = await fetch(asset('data/launches.json'));
+    if (response.ok) {
+      const file = (await response.json()) as LaunchFile;
+      if (file?.rows?.length) {
+        launches = file;
+        upcoming = file.upcoming ?? [];
+      }
+    }
+  } catch {
+    launches = EMPTY_LAUNCHES;
+  }
+  try {
+    const live = await fetch(new URL('/api/launches', window.location.origin), { signal: AbortSignal.timeout(8000) });
+    if (live.ok) {
+      const payload = (await live.json()) as { upcoming?: UpcomingLaunch[] };
+      if (payload.upcoming?.length) upcoming = payload.upcoming;
+    }
+  } catch {
+    // L’instantané embarqué couvre les lancements annoncés.
+  }
+  redrawLaunches();
+}
+
+function redrawLaunches(): void {
+  const result = aggregate(launches, ui.launch);
+  const ghosts = launches.sites.filter((site) => site.ghost);
+  columns.setColumns(result.columns, ui.mode === 'launches' ? upcoming : [], ghosts);
+  ui.paintWindow();
+  ui.paintBalance(result.byBloc, result.timeline, (bloc) => {
+    const rgb = BLOC_COLOR[bloc as keyof typeof BLOC_COLOR] ?? BLOC_COLOR.other;
+    return `rgb(${Math.round(rgb[0] * 255)} ${Math.round(rgb[1] * 255)} ${Math.round(rgb[2] * 255)})`;
+  });
+}
+
+function focusSite(siteId: string, name: string): void {
+  const site = launches.sites.find((item) => item.id === siteId);
+  const codes = new Set(site?.codes ?? [siteId]);
+  const ids = new Set<number>();
+  for (const [norad, row] of Object.entries(gcatFile.objects)) {
+    const code = row[5];
+    if (code && codes.has(code)) ids.add(Number(norad));
+  }
+  ui.filters.siteNorads = ids.size ? ids : null;
+  ui.setSiteChip(name);
+  ui.setMode('orbits');
+  columns.group.visible = false;
+  applyFilters();
 }
 
 async function loadDiscosBundle(): Promise<void> {
@@ -623,9 +746,12 @@ async function boot(): Promise<void> {
   scene.add(createStars());
   earth = await createEarth(renderer);
   scene.add(earth.group);
+  earth.group.add(columns.group);
+  scene.add(shells.group);
+  columns.group.visible = false;
   tracks = new OrbitTracks(earth.group);
   scene.add(tracks.orbit);
-  await Promise.all([loadDiscosBundle(), loadGcatBundle()]);
+  await Promise.all([loadDiscosBundle(), loadGcatBundle(), loadLaunches()]);
   placeOverview();
   requestAnimationFrame(frame);
 

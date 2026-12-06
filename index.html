@@ -55,10 +55,32 @@
             <div id="results" class="results" hidden></div>
           </div>
           <p id="clock" class="clock" data-i18n-title="clock.title" title="Simulated time, UTC">—</p>
+          <div class="mode" role="group" data-i18n-aria="mode.group" aria-label="Mode">
+            <button type="button" data-app-mode="orbits" aria-pressed="true" data-i18n="mode.orbits">Orbits</button>
+            <span aria-hidden="true">·</span>
+            <button type="button" data-app-mode="launches" data-i18n="mode.launches">Launches</button>
+          </div>
+          <button id="site-clear" type="button" class="site-clear" hidden></button>
           <img class="logo" src="/brand/logo-jns.svg" alt="JNS" />
         </header>
 
         <aside id="filters" class="filters" hidden data-i18n-aria="filters.aria" aria-label="Filters">
+          <div id="launch-panel">
+            <div class="card-head">
+              <h2 data-i18n="launch.strategy">Strategy</h2>
+            </div>
+            <div class="checks">
+              <label class="check"><input type="checkbox" id="opt-military" /><span data-i18n="launch.military">Military / dual-use</span></label>
+              <label class="check"><input type="checkbox" id="opt-failures" /><span data-i18n="launch.failures">Failures</span></label>
+              <label class="check"><input type="checkbox" id="opt-entrants" /><span data-i18n="launch.entrants">First launches</span></label>
+            </div>
+            <div class="segmented" id="launch-camps" role="group" data-i18n-aria="launch.camps" aria-label="Blocs">
+              <button type="button" data-camp="west" data-i18n="launch.west">NATO & allies</button>
+              <button type="button" data-camp="east" data-i18n="launch.east">China / Russia</button>
+              <button type="button" data-camp="rest" data-i18n="launch.rest">Others</button>
+            </div>
+          </div>
+          <div class="orbit-only">
           <div class="card-head">
             <h2 data-i18n="filters.heading">Filters</h2>
             <button id="btn-reset" type="button" class="text-btn" data-i18n="filters.all">All</button>
@@ -110,9 +132,13 @@
             </div>
             <p id="discos-settings-status" class="help"></p>
           </details>
+          </div>
           <details class="fold">
             <summary data-i18n="sources.summary">Sources</summary>
             <p id="credits" class="credits"></p>
+            <p class="help" data-i18n="discos.legal"></p>
+            <p class="help" data-i18n="ll2.credit"></p>
+            <p class="help" data-i18n="gcat.legal"></p>
           </details>
         </aside>
 
@@ -179,6 +205,7 @@
         <div id="tag" class="sat-tag" hidden></div>
 
         <footer class="dock">
+          <div id="orbit-controls">
           <button id="btn-play" type="button" class="play" aria-pressed="true">Pause</button>
           <button id="btn-now" type="button" data-i18n="now">Now</button>
           <div class="speeds" id="speeds">
@@ -192,6 +219,27 @@
           <button type="button" data-jump="-21600000" data-i18n="jump.backShort" data-i18n-title="jump.back" title="Back 6 hours">−6 h</button>
           <input id="scrubber" type="range" min="0" max="1" value="0" step="1000" data-i18n-aria="scrubber" aria-label="Simulation time" />
           <button type="button" data-jump="21600000" data-i18n="jump.forwardShort" data-i18n-title="jump.forward" title="Forward 6 hours">+6 h</button>
+          </div>
+          <div id="launch-controls" hidden>
+            <div class="segmented" id="launch-presets">
+              <button type="button" data-window="cold" data-i18n="launch.cold">Cold War</button>
+              <button type="button" data-window="post" data-i18n="launch.post">1992–2009</button>
+              <button type="button" data-window="new" data-i18n="launch.new">New Space</button>
+              <button type="button" data-window="year" data-i18n="launch.year">12 months</button>
+            </div>
+            <button id="launch-play" type="button" class="play" data-i18n="launch.play">Years</button>
+            <label class="dual"><span id="window-label"></span><input id="win-start" type="range" min="0" max="840" value="636" /><input id="win-end" type="range" min="0" max="840" value="840" /></label>
+            <div class="segmented" id="launch-reading" role="group">
+              <button type="button" data-reading="site" aria-pressed="true" data-i18n="launch.site">Site</button>
+              <button type="button" data-reading="state" data-i18n="launch.state">State</button>
+              <button type="button" data-reading="owner" data-i18n="launch.owner">Owner</button>
+            </div>
+            <details id="launch-balance" class="fold">
+              <summary data-i18n="launch.balance">Balance</summary>
+              <div id="launch-share" class="share"></div>
+              <div id="launch-chart" class="chart"></div>
+            </details>
+          </div>
           <p id="data-freshness" class="attribution freshness" hidden></p>
           <div class="foot-row">
             <p class="attribution" data-i18n="attribution">CelesTrak · ESA DISCOS · J. McDowell, GCAT · NASA Blue Marble · VIIRS</p>

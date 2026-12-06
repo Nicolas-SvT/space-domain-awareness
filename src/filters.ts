@@ -12,6 +12,7 @@ export function objectVisible(sat: SatObject, filters: FilterState, propagated: 
   if (!propagated) return false;
   if (!filters.regimes[sat.regime]) return false;
   if (!sat.g.some((group) => filters.groups[group])) return false;
+  if (filters.siteNorads && !filters.siteNorads.has(sat.id)) return false;
   return matchesQuery(sat, filters.query);
 }
 

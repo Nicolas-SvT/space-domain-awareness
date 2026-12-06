@@ -45,6 +45,7 @@ export interface FilterState {
   showClouds: boolean;
   showOrbit: boolean;
   showGround: boolean;
+  siteNorads: ReadonlySet<number> | null;
 }
 
 export interface LiveFix {
@@ -68,5 +69,6 @@ export function defaultFilters(): FilterState {
     showClouds: true,
     showOrbit: true,
     showGround: false,
+    siteNorads: null,
   };
 }

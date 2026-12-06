@@ -26,6 +26,7 @@ void main() {
 const pointFragment = /* glsl */ `
 varying vec3 vColor;
 varying float vVisible;
+uniform float uAlpha;
 #include <common>
 #include <logdepthbuf_pars_fragment>
 void main() {
@@ -35,7 +36,7 @@ void main() {
   if (d > 0.5) discard;
   float alpha = smoothstep(0.5, 0.28, d);
   vec3 linear = sRGBTransferEOTF(vec4(vColor, 1.0)).rgb;
-  gl_FragColor = vec4(linear, alpha * 0.95);
+  gl_FragColor = vec4(linear, alpha * 0.95 * uAlpha);
   #include <colorspace_fragment>
   #include <logdepthbuf_fragment>
 }
@@ -104,7 +105,7 @@ export class SatelliteLayer {
     this.points = new THREE.Points(
       geometry,
       new THREE.ShaderMaterial({
-        uniforms: {},
+        uniforms: { uAlpha: { value: 1 } },
         vertexShader: pointVertex,
         fragmentShader: pointFragment,
         transparent: true,
@@ -165,6 +166,11 @@ export class SatelliteLayer {
     this.colorAttr.needsUpdate = true;
     this.visibleAttr.needsUpdate = true;
     return shown;
+  }
+
+  setPointAlpha(alpha: number): void {
+    const material = this.points.material as THREE.ShaderMaterial;
+    material.uniforms.uAlpha.value = alpha;
   }
 
   setMarker(position: THREE.Vector3 | null, color: [number, number, number]): void {

@@ -111,6 +111,30 @@ BASE_PATH=/visualiseur npm run build
 
 Sans `BASE_PATH`, les URLs du build sont relatives (`./`). Sur mobile, un doigt orbite et deux doigts zooment. Sans WebGL, un message remplace la scène.
 
+## Lancements
+
+Deux lectures de la même scène, basculées par le texte discret **Orbits · Launches** (Orbites · Lancements). En mode lancements, les satellites ne sont plus qu’une poussière. En mode orbites, les trajectoires n’apparaissent qu’au survol ou à la sélection. Lorsqu’on s’éloigne, les points laissent place à trois anneaux de densité (LEO, MEO, GEO) ; ils reviennent quand on s’approche.
+
+Les colonnes posées sur les pas de tir ont une hauteur égale au nombre de lancements orbitaux de la fenêtre. La couleur suit le bloc : États-Unis, Chine, Russie/URSS, Europe (une teinte par pays), Inde, Japon, autres. Le site est attribué à l’État qui l’exploite : Kourou et Hammaguir à la France, Andøya à la Norvège, Esrange à la Suède, SaxaVord au Royaume-Uni. Un Soyouz parti de Kourou reste européen si l’on lit par site, et russe si l’on lit par État lanceur. La troisième lecture colore selon le pays du propriétaire de la charge utile.
+
+La fenêtre de temps est un curseur à deux poignées, avec les préréglages Guerre froide (1957-1991), 1992-2009, New Space (2010 à aujourd’hui) et 12 mois. Le bouton Années fait défiler la fenêtre d’année en année. Les filtres stratégiques (militaire / double usage, OTAN et alliés, Chine/Russie, autres, premiers lancements nationaux, échecs) sont derrière l’icône de filtres. Le rapport repliable montre la part de chaque bloc et une petite évolution.
+
+Un clic sur une colonne revient aux orbites et ne garde que les objets encore catalogués partis de ce site. Les lancements annoncés (Launch Library 2) et les pas en construction sont des colonnes en fil de fer, avec un indice de confiance.
+
+```bash
+npm run fetch-launches
+```
+
+Cette commande réécrit `public/data/launches.json` à partir des TSV GCAT. Le navigateur ne contacte pas planet4589.org. Les lancements à venir passent par `/api/launches`, mis en cache six heures sur le CDN (le quota gratuit de Launch Library 2 est de 15 appels par heure). Si le point d’accès manque, l’instantané embarqué sert de repli.
+
+### Conditions d’usage
+
+ESA DISCOS demande une attribution lorsqu’on réutilise ses données. Le texte exigé est dans le panneau Sources : ces informations viennent d’ESA DISCOS, et l’on reconnaît le travail de l’ESA pour maintenir la base et ses API. Le fichier embarqué ne sert pas à l’évitement de collision. Il ne contient pas d’éphémérides de surveillance.
+
+Launch Library 2 (The Space Devs) autorise l’usage et le partage, y compris pour un site public non commercial, et demande de ne pas rediffuser les données sans y ajouter quelque chose. L’attribution n’est pas obligatoire ; elle est affichée. Le quota anonyme est de 15 requêtes par heure, d’où le cache CDN. Aucune clé n’est embarquée.
+
+GCAT (Jonathan McDowell) est sous licence CC-BY : le nom de l’auteur, le lien vers le catalogue et la licence sont indiqués dans la fiche et dans les sources.
+
 ## Langue
 
 L’interface est bilingue, anglais par défaut. Toutes les chaînes visibles (panneaux, infobulles, régimes, date des données, écran de chargement, balises) passent par un dictionnaire.
