@@ -26,6 +26,18 @@ npm run preview
 
 Le dossier `dist/` peut être déposé sur n’importe quel hébergement de fichiers statiques.
 
+## Déployer sur Vercel (dépôt Origin)
+
+Le dépôt Origin est privé. Dans Vercel, importez-le via la connexion Git à Origin, puis réglez le projet ainsi :
+
+| Réglage | Valeur |
+| --- | --- |
+| Commande d’installation | `npm install` |
+| Commande de build | `npm run build` |
+| Répertoire de sortie | `dist` |
+
+Aucune variable d’environnement n’est nécessaire. Le framework attendu est Vite. Un push sur la branche par défaut redéploie le site.
+
 ## Données
 
 Au démarrage, l’application charge le catalogue embarqué (`public/data/catalog.json`), puis tente de le remplacer par un téléchargement direct depuis [CelesTrak](https://celestrak.org) (groupes active, stations, gnss, geo, et débris Iridium 33, Cosmos 2251, Fengyun 1C). Si CelesTrak est injoignable ou bloqué, le catalogue embarqué reste affiché.
@@ -48,7 +60,7 @@ npm run fetch-data
 
 ## Limites
 
-Les TLE publiques et le modèle SGP4 donnent une situation **démonstrative**, pas un catalogue opérationnel. Les éléments vieux de plusieurs semaines, en particulier pour certains débris, dégradent la position. L’altitude affichée est géodésique ; l’apogée et le périgée sont déduits du mouvement moyen du TLE.
+Les TLE publiques et le modèle SGP4 donnent une situation **démonstrative**, pas un catalogue opérationnel. Les éléments vieux de plusieurs semaines, en particulier pour certains débris, dégradent la position. L’altitude, l’apogée et le périgée affichés sont des hauteurs géodésiques issues de la propagation SGP4.
 
 ## Crédits
 
