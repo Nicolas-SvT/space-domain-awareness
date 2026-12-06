@@ -54,7 +54,7 @@ Les fiches objet peuvent être enrichies avec [DISCOSweb](https://discosweb.esoc
 
 Deux modes coexistent.
 
-### Catalogue embarqué
+### Fichier préchargé
 
 Un jeton personnel gratuit se crée dans DISCOSweb (compte Space Debris, page d’accès API). Il sert uniquement à la commande ci-dessous, via la variable d’environnement `DISCOS_TOKEN` :
 
@@ -66,16 +66,16 @@ Le script interroge `https://discosweb.esoc.esa.int/api/objects` et écrit `publ
 
 ### Jeton dans l’interface
 
-Dans le panneau Filtres, section ESA DISCOS, collez le même jeton puis enregistrez. Il est conservé dans le `localStorage` de ce navigateur et n’est envoyé qu’à DISCOSweb. Si le navigateur bloque la requête (CORS), la fiche revient au catalogue embarqué et l’indique clairement. Un jeton refusé produit le même repli.
+Le champ est replié dans les filtres (icône en haut à gauche, puis « ESA DISCOS »). Le jeton reste dans le `localStorage` de ce navigateur et n’est envoyé qu’à DISCOSweb. Si le navigateur bloque la requête (CORS), la fiche revient au fichier embarqué et l’indique. Un jeton refusé produit le même repli.
 
-La ligne de sources de la fiche distingue l’orbite (CelesTrak, propagation SGP4) et les caractéristiques (ESA DISCOS, direct ou embarqué). Citez ESA DISCOS lorsque vous redistribuez ces caractéristiques.
+La source n’apparaît pas comme un badge. Elle est dans la fiche de l’objet sélectionné, et le détail (date des éléments, mode direct ou fichier) est dans « Sources », au bas des filtres. Citez ESA DISCOS lorsque vous redistribuez ces caractéristiques.
 
 ## Prise en main
 
 - **Glisser** pour orbiter, **défilement** (ou pincement) pour zoomer, **clic droit** pour panoramiquer.
 - **Clic** sur un point pour ouvrir la fiche : nom, NORAD, altitude, inclinaison, période, apogée, périgée, régime, latitude et longitude.
-- **Recherche** par nom ou identifiant NORAD. Les raccourcis ISS et GPS cadrent un objet connu.
-- **Filtres** par régime (LEO, MEO, GEO, HEO) et par catégorie. La couleur des points suit le régime ou la catégorie.
+- **Recherche** par nom ou identifiant NORAD. ISS et GPS sont dans les filtres.
+- **Filtres** : l’icône en haut à gauche. Régime, catégorie, grille, frontières, nuages, cadrage. La fiche ne s’ouvre que lorsqu’un objet est sélectionné.
 - **Temps** : lecture / pause, vitesse (de ×1 à environ un jour par seconde), retour à maintenant, sauts de 6 h et curseur. L’horloge est en UTC simulé. La barre d’espace met en pause lorsque le curseur n’est pas dans la recherche.
 - **Orbite inertielle** de l’objet sélectionné, et **trace au sol** en option.
 - **Grille**, **frontières** (Natural Earth) et **nuages** s’activent dans le panneau Filtres. Les cadrages LEO, MEO, GEO et Ensemble règlent la distance de la caméra.
@@ -83,6 +83,24 @@ La ligne de sources de la fiche distingue l’orbite (CelesTrak, propagation SGP
 ## Limites
 
 Les TLE publiques et le modèle SGP4 donnent une situation **démonstrative**, pas un catalogue opérationnel. Les éléments vieux de plusieurs semaines, en particulier pour certains débris, dégradent la position. L’altitude, l’apogée et le périgée affichés sont des hauteurs géodésiques issues de la propagation SGP4.
+
+## Charte JNS
+
+L’interface suit la charte JNS Capital (navy, or, teal, graphite ; Fraunces et Manrope), adaptée à un fond spatial sombre. Le logo, discret, est en haut à droite et sur l’écran de chargement. Il n’y a pas d’autre marque.
+
+| Jeton | Valeur | Rôle |
+| --- | --- | --- |
+| Navy stratégique | `#0B0F1A` | Fond, panneaux |
+| Graphite défense | `#3F4756` | Filets, structure |
+| Or tactique | `#C9A961` | Accent, bouton principal, MEO |
+| Or clair | `#E4D5A8` | Texte de titre, GEO |
+| Teal quantique | `#00B4D8` | Accent secondaire, LEO |
+| Teal clair | `#5EC8DE` | GNSS |
+| Graphite clair | `#8E97A6` | Texte secondaire, HEO, débris |
+
+Les polices de la charte, Fraunces (titres) et Manrope (texte), sont libres (SIL Open Font License). Ce ne sont pas des substituts.
+
+Les contrôles secondaires (filtres, jeton DISCOS, date et provenance des données) sont derrière l’icône de filtres. L’interface reste en français, sans sélecteur de langue.
 
 ## Crédits
 

@@ -1,5 +1,5 @@
 import { formatClock, formatCount, formatDeg, formatEcc, formatEpoch, formatKm, formatLat, formatLon, formatPeriod, formatSpeed } from './format.ts';
-import { cssColor, GROUP_COLOR, GROUP_LABEL, REGIME_COLOR, regimeLabel } from './presentation.ts';
+import { GROUP_LABEL, regimeLabel } from './presentation.ts';
 import { cosparId } from './regime.ts';
 import type { DiscosRecord } from './discos.ts';
 import type { ColorMode, FilterState, GroupId, LiveFix, Regime, SatObject, ViewPreset } from './types.ts';
@@ -156,6 +156,12 @@ export class Ui {
     scrubber.addEventListener('pointerup', endScrub);
     scrubber.addEventListener('change', endScrub);
     scrubber.addEventListener('blur', endScrub);
+    const filters = byId('filters');
+    const toggle = byId('btn-filters');
+    toggle.addEventListener('click', () => {
+      filters.hidden = !filters.hidden;
+      toggle.setAttribute('aria-expanded', filters.hidden ? 'false' : 'true');
+    });
   }
 
   setLoader(text: string | null): void {
@@ -194,8 +200,15 @@ export class Ui {
     input.value = String(timeMs);
   }
 
+  private shownLabel = '';
+  private sourceLabel = '';
+  private sourceTitle = '';
+
   setShown(shown: number, total: number): void {
-    byId('count').textContent = `${formatCount(shown)} objets affichés sur ${formatCount(total)}`;
+    this.shownLabel = shown === total
+      ? `${formatCount(total)} objets`
+      : `${formatCount(shown)} / ${formatCount(total)}`;
+    this.renderCredits();
   }
 
   setInventory(regimes: Record<Regime, number>, groups: Record<GroupId, number>): void {
@@ -210,9 +223,17 @@ export class Ui {
   }
 
   setSource(label: string, title: string): void {
-    const node = byId('source');
-    node.textContent = label;
-    node.title = title;
+    this.sourceLabel = label;
+    this.sourceTitle = title;
+    this.renderCredits();
+  }
+
+  private renderCredits(): void {
+    const node = byId('credits');
+    const parts = [this.shownLabel, this.sourceLabel].filter(Boolean);
+    node.textContent = parts.join(' · ');
+    node.title = [this.sourceTitle, 'TLE publiques. Ne remplace pas un catalogue opérationnel.'].filter(Boolean).join(' ');
+    byId('btn-filters').title = parts.length ? `Filtres · ${parts.join(' · ')}` : 'Filtres';
   }
 
   setResults(hits: SearchHit[]): void {
@@ -269,20 +290,8 @@ export class Ui {
       note.hidden = true;
       note.textContent = '';
     }
-    const badges = byId('panel-badges');
-    badges.innerHTML = '';
-    const regime = document.createElement('span');
-    regime.className = 'badge';
-    regime.textContent = regimeLabel(sat);
-    regime.style.borderColor = cssColor(REGIME_COLOR[sat.regime]);
-    badges.append(regime);
-    for (const group of sat.g) {
-      const badge = document.createElement('span');
-      badge.className = 'badge';
-      badge.textContent = GROUP_LABEL[group];
-      badge.style.borderColor = cssColor(GROUP_COLOR[group]);
-      badges.append(badge);
-    }
+    const meta = [regimeLabel(sat), ...sat.g.map((group) => GROUP_LABEL[group])];
+    byId('panel-meta').textContent = meta.join(' · ');
   }
 
   updateDynamics(fix: LiveFix | null, range?: { perigeeKm: number; apogeeKm: number } | null): void {
@@ -298,26 +307,24 @@ export class Ui {
   }
 
   setDiscosStored(stored: boolean): void {
-    if (!byId('discos-settings-status').textContent) {
-      byId('discos-settings-status').textContent = stored
-        ? 'Un jeton est déjà enregistré dans ce navigateur.'
-        : 'Aucun jeton enregistré. Le fichier embarqué est utilisé.';
-    }
+    const status = byId('discos-settings-status');
+    if (!status.textContent) status.textContent = stored ? 'Jeton enregistré dans ce navigateur.' : '';
   }
 
   setDiscos(record: DiscosRecord | null, mode: 'direct' | 'embarqué' | 'absent' | 'pending', message: string | null): void {
     const source = byId('panel-sources');
-    const modeLabel = mode === 'direct'
-      ? 'ESA DISCOS (direct)'
-      : mode === 'embarqué'
-        ? 'ESA DISCOS (catalogue embarqué)'
-        : mode === 'pending'
-          ? 'ESA DISCOS (interrogation…)'
-          : 'ESA DISCOS (non disponible)';
-    source.textContent = `Orbite · CelesTrak · caractéristiques · ${modeLabel}`;
+    const titles: Record<typeof mode, string> = {
+      direct: 'Caractéristiques ESA DISCOS, requête directe.',
+      embarqué: 'Caractéristiques ESA DISCOS, fichier embarqué.',
+      pending: 'Interrogation ESA DISCOS…',
+      absent: 'Orbite propagée depuis les TLE CelesTrak.',
+    };
+    source.textContent = record ? 'CelesTrak · DISCOS' : 'CelesTrak';
+    source.title = titles[mode];
     const note = byId('discos-note');
     note.hidden = !message;
     note.textContent = message ?? '';
+    const block = byId('discos-block');
     text('d-class', record ? classLabel(record.objectClass) : null);
     text('d-mass', record?.massKg != null ? massLabel(record.massKg) : null);
     text('d-shape', record?.shape ?? null);
@@ -327,7 +334,9 @@ export class Ui {
     text('d-ops', record && record.operators.length ? record.operators.join(', ') : null);
     text('d-country', record && record.countries.length ? record.countries.join(', ') : null);
     text('d-launch', record ? launchLabel(record) : null);
-    text('d-reentry', record ? (record.reentryEpoch ?? 'Aucune rentrée enregistrée') : null);
+    text('d-reentry', record?.reentryEpoch ?? null);
+    const filled = Boolean(block.querySelector('.facts div:not(.is-empty)'));
+    block.hidden = !filled;
   }
 
   closePanel(): void {
@@ -415,7 +424,10 @@ function launchLabel(record: DiscosRecord): string | null {
 }
 
 function text(id: string, value: string | null): void {
-  byId(id).textContent = value && value.trim() ? value : '—';
+  const node = byId(id);
+  const empty = !value || !value.trim();
+  node.textContent = empty ? '—' : value;
+  node.closest('div')?.classList.toggle('is-empty', empty);
 }
 
 function byId<T extends HTMLElement = HTMLElement>(id: string): T {

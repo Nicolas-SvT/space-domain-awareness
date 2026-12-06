@@ -1,18 +1,24 @@
 import type { ColorMode, GroupId, Regime, SatObject } from './types.ts';
 
+const teal = [0 / 255, 180 / 255, 216 / 255] as [number, number, number];
+const tealSoft = [94 / 255, 200 / 255, 222 / 255] as [number, number, number];
+const gold = [201 / 255, 169 / 255, 97 / 255] as [number, number, number];
+const goldSoft = [228 / 255, 213 / 255, 168 / 255] as [number, number, number];
+const graphite = [142 / 255, 151 / 255, 166 / 255] as [number, number, number];
+
 export const REGIME_COLOR: Record<Regime, [number, number, number]> = {
-  LEO: [94 / 255, 177 / 255, 232 / 255],
-  MEO: [224 / 255, 161 / 255, 90 / 255],
-  GEO: [111 / 255, 191 / 255, 155 / 255],
-  HEO: [197 / 255, 139 / 255, 208 / 255],
+  LEO: teal,
+  MEO: gold,
+  GEO: goldSoft,
+  HEO: graphite,
 };
 
 export const GROUP_COLOR: Record<GroupId, [number, number, number]> = {
-  actifs: [143 / 255, 180 / 255, 214 / 255],
-  stations: [224 / 255, 122 / 255, 106 / 255],
-  gnss: [224 / 255, 161 / 255, 90 / 255],
-  geo: [111 / 255, 191 / 255, 155 / 255],
-  debris: [196 / 255, 122 / 255, 114 / 255],
+  actifs: teal,
+  stations: gold,
+  gnss: tealSoft,
+  geo: goldSoft,
+  debris: graphite,
 };
 
 export const REGIME_HINT: Record<Regime, string> = {

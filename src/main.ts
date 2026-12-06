@@ -1,8 +1,8 @@
-import '@fontsource/ibm-plex-sans/400.css';
-import '@fontsource/ibm-plex-sans/500.css';
-import '@fontsource/ibm-plex-sans/600.css';
-import '@fontsource/ibm-plex-mono/400.css';
-import '@fontsource/ibm-plex-mono/500.css';
+import '@fontsource/manrope/400.css';
+import '@fontsource/manrope/500.css';
+import '@fontsource/manrope/600.css';
+import '@fontsource/fraunces/500.css';
+import '@fontsource/fraunces/600.css';
 import './style.css';
 
 import * as satellite from 'satellite.js';
@@ -49,7 +49,7 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: 'high-performance',
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
-renderer.setClearColor(0x070a0e, 1);
+renderer.setClearColor(0x0b0f1a, 1);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
 
@@ -562,11 +562,7 @@ async function showDiscos(satno: number): Promise<void> {
   const generation = ++discosGeneration;
   const bundled = discosBundle.objects[String(satno)] ?? null;
   if (!discosToken) {
-    ui.setDiscos(
-      bundled,
-      bundled ? 'embarqué' : 'absent',
-      bundled ? null : 'Aucune fiche embarquée pour ce NORAD. Un jeton personnel permet une requête directe.',
-    );
+    ui.setDiscos(bundled, bundled ? 'embarqué' : 'absent', null);
     return;
   }
   ui.setDiscos(bundled, 'pending', null);

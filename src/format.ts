@@ -74,7 +74,7 @@ export function sourceStatus(source: string, generated: string): { label: string
   const date = new Date(generated);
   const when = Number.isNaN(date.getTime()) ? '' : formatEpoch(date.getTime());
   const lower = source.toLowerCase();
-  let label = 'Catalogue embarqué';
+  let label = 'CelesTrak';
   if (lower.includes('direct')) label = 'CelesTrak · direct';
   else if (lower.includes('partiel')) label = 'CelesTrak · partiel';
   return {
