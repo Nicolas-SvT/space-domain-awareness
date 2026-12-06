@@ -17,6 +17,7 @@ import {
   type DiscosFile,
 } from './discos.ts';
 import { createEarth, createStars, type EarthView } from './earth.ts';
+import { type GcatFile } from './gcat.ts';
 import { matchesQuery, objectVisible, searchRank } from './filters.ts';
 import { applyDom, initLang } from './i18n.ts';
 import { geodeticExtremes, geodeticFix } from './live.ts';
@@ -595,6 +596,17 @@ async function showDiscos(satno: number): Promise<void> {
   }
 }
 
+async function loadGcatBundle(): Promise<void> {
+  try {
+    const response = await fetch(asset('data/gcat.json'));
+    if (!response.ok) return;
+    const file = (await response.json()) as GcatFile;
+    if (file && file.objects && typeof file.objects === 'object') ui.setGcat(file);
+  } catch {
+    // La fiche reste limitée aux TLE et à DISCOS si l’instantané GCAT est absent.
+  }
+}
+
 async function loadDiscosBundle(): Promise<void> {
   try {
     const response = await fetch(asset('data/discos.json'));
@@ -613,7 +625,7 @@ async function boot(): Promise<void> {
   scene.add(earth.group);
   tracks = new OrbitTracks(earth.group);
   scene.add(tracks.orbit);
-  await loadDiscosBundle();
+  await Promise.all([loadDiscosBundle(), loadGcatBundle()]);
   placeOverview();
   requestAnimationFrame(frame);
 

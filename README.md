@@ -151,20 +151,25 @@ npm run refresh-catalog
 
 La commande réécrit `public/data/catalog.json`. Elle contacte chaque groupe une fois, dans l’ordre, et ne remplace le fichier que si tous les groupes ont répondu. Ne pas la relancer dans les 2 heures. La lancer avant une publication, ou chaque semaine, pour que le repli reste récent si le point d’accès est indisponible. `npm run fetch-data` exécute le même script.
 
-### ESA DISCOS
+### ESA DISCOS et GCAT
 
-Les fiches DISCOS ne passent pas par ce point d’accès. Elles restent le fichier `public/data/discos.json`, à rafraîchir environ une fois par semaine, puis à embarquer dans un nouveau build :
+Ces deux enrichissements restent des fichiers construits à l’avance. Aucune requête du navigateur ne part vers DISCOSweb ni vers planet4589.org. Les rafraîchir ensemble environ une fois par semaine, puis reconstruire :
 
 ```bash
+npm run fetch-gcat
 DISCOS_TOKEN="votre-jeton" npm run fetch-discos
 npm run build
 ```
 
-Sans `DISCOS_TOKEN`, le script ne télécharge rien et ne modifie pas le fichier. Le jeton n’est jamais écrit dans le dépôt.
+`npm run fetch-gcat` lit les TSV publics du [General Catalog of Artificial Space Objects](https://planet4589.org/space/gcat/) (Jonathan McDowell, licence [CC-BY](https://creativecommons.org/licenses/by/4.0/)) : `satcat.tsv`, `orgs.tsv`, et, pour le lieu de lancement, `launch.tsv` et `sites.tsv`. Il ne conserve que les objets déjà présents dans `catalog.json`, et seulement les champs de la fiche : opérateur (colonne Owner, nom et pays résolus dans `orgs.tsv`), fabricant, type, statut, date et site de lancement. Le résultat est `public/data/gcat.json` (de l’ordre d’un mégaoctet, sans mise en forme).
+
+Sans `DISCOS_TOKEN`, le script DISCOS ne télécharge rien et ne modifie pas son fichier. Le jeton n’est jamais écrit dans le dépôt.
+
+Dans la fiche, l’orbite vient des TLE. L’opérateur, le type de mission, le statut et le lancement viennent de GCAT lorsqu’ils existent, sinon de DISCOS. La masse, la forme, les dimensions et la section restent celles de DISCOS. Le crédit CC-BY « Jonathan McDowell, GCAT » est sous ces champs, et le nom figure aussi dans la ligne de sources en bas de l’écran.
 
 ## ESA DISCOS
 
-Les fiches objet peuvent être enrichies avec [DISCOSweb](https://discosweb.esoc.esa.int), la base de l’ESA (type d’objet, masse, forme, dimensions, section, mission, opérateur, pays, lancement, rentrée). L’appariement se fait par le numéro NORAD (`satno`). Le jeton n’est jamais écrit dans le dépôt.
+Les fiches objet peuvent être enrichies avec [DISCOSweb](https://discosweb.esoc.esa.int) (masse, forme, dimensions, section, et à défaut de GCAT l’opérateur ou le lancement) et avec le catalogue GCAT de Jonathan McDowell. L’appariement se fait par le numéro NORAD. Le jeton DISCOS n’est jamais écrit dans le dépôt. Le détail du fichier GCAT est dans [Mise à jour des données](#mise-à-jour-des-données).
 
 Deux modes coexistent.
 
@@ -221,6 +226,7 @@ Les contrôles secondaires (filtres, jeton DISCOS, date et provenance des donné
 ## Crédits
 
 - TLE : [CelesTrak](https://celestrak.org), données NORAD publiques
+- Fiches : [GCAT](https://planet4589.org/space/gcat/), Jonathan McDowell, licence CC-BY ; [ESA DISCOS](https://discosweb.esoc.esa.int)
 - Propagation : [satellite.js](https://github.com/shashwatak/satellite-js) (SGP4)
 - Rendu : [Three.js](https://threejs.org)
 - Jour : [NASA Blue Marble Next Generation](https://earthobservatory.nasa.gov/features/BlueMarble), mosaïque [GIBS](https://nasa-gibs.github.io/gibs-api-docs/) (EPSG:4326, 500 m, niveau 4, 8192×4096). Domaine public NASA.

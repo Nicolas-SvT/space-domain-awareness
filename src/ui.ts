@@ -3,6 +3,7 @@ import { intlLocale, onLang, setLang, t, type MessageKey } from './i18n.ts';
 import { groupLabel, regimeLabel } from './presentation.ts';
 import { cosparId } from './regime.ts';
 import type { DiscosRecord } from './discos.ts';
+import { EMPTY_GCAT, gcatView, type GcatFile } from './gcat.ts';
 import type { ColorMode, FilterState, GroupId, LiveFix, Regime, SatObject, ViewPreset } from './types.ts';
 import { GROUPS, REGIMES, defaultFilters } from './types.ts';
 
@@ -50,6 +51,7 @@ export class Ui {
   private discosStatus: MessageKey | '' = '';
   private loaderKey: MessageKey | null = null;
   private loaderVars: Record<string, string | number> | undefined;
+  private gcat: GcatFile = EMPTY_GCAT;
 
   constructor(private readonly handlers: UiHandlers) {
     this.bind();
@@ -352,6 +354,11 @@ export class Ui {
     if (!this.discosStatus) this.paintDiscosStatus(stored ? 'token.stored' : '');
   }
 
+  setGcat(file: GcatFile): void {
+    this.gcat = file;
+    if (this.discosOpen) this.setDiscos(this.discosRecord, this.discosMode, this.discosNote, this.discosBundled);
+  }
+
   setDiscos(record: DiscosRecord | null, mode: DiscosMode, note: DiscosNote, bundled = false): void {
     this.discosOpen = true;
     this.discosRecord = record;
@@ -365,25 +372,44 @@ export class Ui {
       pending: 'discos.mode.pending',
       absent: 'discos.mode.absent',
     };
-    source.textContent = record ? t('discos.with') : t('source.celestrak');
-    source.title = t(titles[mode]);
+    const catalog = this.panelSat ? gcatView(this.gcat, this.panelSat.id) : null;
+    const gcatBlock = byId('gcat-block');
+    text('g-op', catalog ? joinParts(catalog.operator, catalog.country) : null);
+    text('g-mfr', catalog?.manufacturer ?? null);
+    text('g-mission', catalog?.typeCode ? gcatType(catalog.typeCode) : null);
+    text('g-status', catalog?.statusCode ? gcatStatus(catalog.statusCode) : null);
+    text('g-launch', catalog ? joinParts(catalog.launchDate, catalog.launchSite) : null);
+    const gcatFilled = Boolean(gcatBlock.querySelector('#gcat-facts div:not(.is-empty)'));
+    gcatBlock.hidden = !gcatFilled;
     const message = discosMessage(note, bundled);
     const noteNode = byId('discos-note');
     noteNode.hidden = !message;
     noteNode.textContent = message ?? '';
     const block = byId('discos-block');
-    text('d-class', record ? classLabel(record.objectClass) : null);
+    const gcatMission = Boolean(catalog?.typeCode);
+    const gcatOperator = Boolean(catalog?.operator);
+    const gcatCountry = Boolean(catalog?.country);
+    const gcatLaunch = Boolean(catalog?.launchDate || catalog?.launchSite);
+    text('d-class', gcatMission ? null : record ? classLabel(record.objectClass) : null);
     text('d-mass', record?.massKg != null ? massLabel(record.massKg) : null);
     text('d-shape', record?.shape ?? null);
     text('d-dim', record ? dimensionsLabel(record) : null);
     text('d-xsec', record ? crossSectionLabel(record) : null);
-    text('d-mission', record?.mission ?? null);
-    text('d-ops', record && record.operators.length ? record.operators.join(', ') : null);
-    text('d-country', record && record.countries.length ? record.countries.join(', ') : null);
-    text('d-launch', record ? launchLabel(record) : null);
+    text('d-mission', gcatMission ? null : record?.mission ?? null);
+    text('d-ops', gcatOperator ? null : record && record.operators.length ? record.operators.join(', ') : null);
+    text('d-country', gcatCountry ? null : record && record.countries.length ? record.countries.join(', ') : null);
+    text('d-launch', gcatLaunch ? null : record ? launchLabel(record) : null);
     text('d-reentry', record?.reentryEpoch ?? null);
-    const filled = Boolean(block.querySelector('.facts div:not(.is-empty)'));
-    block.hidden = !filled;
+    const discosFilled = Boolean(block.querySelector('.facts div:not(.is-empty)'));
+    block.hidden = !discosFilled;
+    source.textContent = gcatFilled && discosFilled
+      ? t('source.gcatDiscos')
+      : gcatFilled
+        ? t('source.gcat')
+        : discosFilled
+          ? t('discos.with')
+          : t('source.celestrak');
+    source.title = t(titles[mode]);
   }
 
   closePanel(): void {
@@ -499,6 +525,43 @@ function discosMessage(note: DiscosNote, bundled: boolean): string | null {
 function launchLabel(record: DiscosRecord): string | null {
   const parts = [record.launchDate, record.launchVehicle, record.launchSite].filter((value): value is string => Boolean(value));
   return parts.length ? parts.join(' · ') : null;
+}
+
+const GCAT_TYPE: Record<string, MessageKey> = {
+  P: 'gcat.type.P',
+  R: 'gcat.type.R',
+  D: 'gcat.type.D',
+  C: 'gcat.type.C',
+};
+
+const GCAT_STATUS: Record<string, MessageKey> = {
+  O: 'gcat.status.O',
+  OX: 'gcat.status.OX',
+  R: 'gcat.status.R',
+  D: 'gcat.status.D',
+  L: 'gcat.status.L',
+  A: 'gcat.status.A',
+  AO: 'gcat.status.A',
+  ATT: 'gcat.status.A',
+  GRP: 'gcat.status.GRP',
+  N: 'gcat.status.N',
+  DK: 'gcat.status.DK',
+  DSO: 'gcat.status.DSO',
+};
+
+function gcatType(code: string): string {
+  const key = GCAT_TYPE[code];
+  return key ? t(key) : code;
+}
+
+function gcatStatus(code: string): string {
+  const key = GCAT_STATUS[code];
+  return key ? t(key) : code;
+}
+
+function joinParts(...parts: Array<string | null>): string | null {
+  const values = parts.filter((part): part is string => Boolean(part && part.trim()));
+  return values.length ? values.join(' · ') : null;
 }
 
 function text(id: string, value: string | null): void {
