@@ -282,7 +282,29 @@ button { cursor: pointer; }
   color: var(--text);
 }
 
-.help { margin-top: 12px; font-size: 11px; line-height: 1.4; }
+.help { margin-top: 8px; font-size: 11px; line-height: 1.4; }
+
+.token-row { display: flex; flex-direction: column; gap: 6px; }
+.token-row input {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(4, 7, 11, 0.55);
+}
+.token-actions { display: flex; gap: 6px; }
+.token-actions button {
+  flex: 1;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.sources { margin: 10px 0 0; color: var(--muted); font-size: 11px; letter-spacing: 0.02em; }
 
 .mono { margin: 2px 0 0; font-family: var(--mono); color: var(--muted); font-size: 12px; }
 

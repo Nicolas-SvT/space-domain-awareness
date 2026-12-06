@@ -8,8 +8,18 @@ import './style.css';
 import * as satellite from 'satellite.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { buildCatalog, loadFallback, loadLive, type BuiltCatalog } from './catalog.ts';
+import { asset, buildCatalog, loadFallback, loadLive, type BuiltCatalog } from './catalog.ts';
 import { RE_KM, SIDEREAL_DAY_S, eciToThree } from './coords.ts';
+import {
+  DiscosAuthError,
+  DiscosCorsError,
+  EMPTY_DISCOS,
+  clearDiscosToken,
+  fetchDiscosObject,
+  readDiscosToken,
+  writeDiscosToken,
+  type DiscosFile,
+} from './discos.ts';
 import { createEarth, createStars, type EarthView } from './earth.ts';
 import { matchesQuery, objectVisible, searchRank } from './filters.ts';
 import { sourceStatus } from './format.ts';
@@ -78,6 +88,9 @@ let lastFrame = performance.now();
 let lastPropagated = Number.NaN;
 let lastTrackTime = Number.NaN;
 let extremes: { perigeeKm: number; apogeeKm: number } | null = null;
+let discosBundle: DiscosFile = EMPTY_DISCOS;
+let discosToken = readDiscosToken();
+let discosGeneration = 0;
 const anchor = Date.now();
 let hoverX = 0;
 let hoverY = 0;
@@ -128,10 +141,23 @@ const ui = new Ui({
     if (selected !== null && positionSelected(simTime)) framePosition(satPos);
   },
   onPreset: (preset) => setPreset(preset),
+  onDiscosSave: (token) => {
+    writeDiscosToken(token);
+    discosToken = token;
+    const satno = selected !== null ? catalog?.objects[selected]?.id : undefined;
+    if (satno) void showDiscos(satno);
+  },
+  onDiscosClear: () => {
+    clearDiscosToken();
+    discosToken = null;
+    const satno = selected !== null ? catalog?.objects[selected]?.id : undefined;
+    if (satno) void showDiscos(satno);
+  },
 });
 
 ui.setPlaying(playing);
 ui.setSpeed(speed);
+ui.setDiscosStored(discosToken !== null);
 
 function resize(): void {
   const width = window.innerWidth;
@@ -295,6 +321,7 @@ function selectIndex(index: number | null, frameIt: boolean): void {
   if (!catalog || !layer || index === null) {
     selected = null;
     extremes = null;
+    discosGeneration += 1;
     ui.closePanel();
     ui.setTag(null, 0, 0);
     tracks?.hide();
@@ -312,6 +339,7 @@ function selectIndex(index: number | null, frameIt: boolean): void {
     input.checked = ui.filters.groups[input.dataset.group as GroupId];
   }
   ui.openPanel(sat);
+  void showDiscos(sat.id);
   applyFilters();
   lastTrackTime = Number.NaN;
   if (frameIt && positionSelected(simTime)) framePosition(satPos);
@@ -393,6 +421,7 @@ async function install(built: BuiltCatalog): Promise<void> {
       tracks?.hide();
     } else {
       ui.openPanel(built.objects[selected]);
+      void showDiscos(built.objects[selected].id);
     }
   }
   ui.setShown(0, built.objects.length);
@@ -529,6 +558,55 @@ window.addEventListener('keydown', (event) => {
 });
 window.addEventListener('resize', resize);
 
+async function showDiscos(satno: number): Promise<void> {
+  const generation = ++discosGeneration;
+  const bundled = discosBundle.objects[String(satno)] ?? null;
+  if (!discosToken) {
+    ui.setDiscos(
+      bundled,
+      bundled ? 'embarqué' : 'absent',
+      bundled ? null : 'Aucune fiche embarquée pour ce NORAD. Un jeton personnel permet une requête directe.',
+    );
+    return;
+  }
+  ui.setDiscos(bundled, 'pending', null);
+  try {
+    const live = await fetchDiscosObject(discosToken, satno);
+    if (generation !== discosGeneration) return;
+    if (live) {
+      ui.setDiscos(live, 'direct', null);
+      return;
+    }
+    ui.setDiscos(
+      bundled,
+      bundled ? 'embarqué' : 'absent',
+      'Aucun enregistrement DISCOS pour ce NORAD.',
+    );
+  } catch (error) {
+    if (generation !== discosGeneration) return;
+    const cors = error instanceof DiscosCorsError;
+    const auth = error instanceof DiscosAuthError;
+    const fallback = bundled ? 'Les données embarquées sont utilisées.' : 'Aucune fiche embarquée pour ce NORAD.';
+    const message = cors
+      ? `Requête directe bloquée par le navigateur (CORS). ${fallback}`
+      : auth
+        ? `Jeton refusé par ESA DISCOS. ${fallback}`
+        : `ESA DISCOS est injoignable. ${fallback}`;
+    ui.setDiscos(bundled, bundled ? 'embarqué' : 'absent', message);
+  }
+}
+
+async function loadDiscosBundle(): Promise<void> {
+  try {
+    const response = await fetch(asset('data/discos.json'));
+    if (!response.ok) return;
+    const file = (await response.json()) as DiscosFile;
+    if (file && file.objects && typeof file.objects === 'object') discosBundle = file;
+  } catch {
+    discosBundle = EMPTY_DISCOS;
+  }
+}
+
 async function boot(): Promise<void> {
   resize();
   scene.add(createStars());
@@ -536,6 +614,7 @@ async function boot(): Promise<void> {
   scene.add(earth.group);
   tracks = new OrbitTracks(earth.group);
   scene.add(tracks.orbit);
+  await loadDiscosBundle();
   placeOverview();
   requestAnimationFrame(frame);
 

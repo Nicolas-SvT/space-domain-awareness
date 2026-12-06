@@ -48,6 +48,28 @@ Pour rafraîchir le jeu embarqué :
 npm run fetch-data
 ```
 
+## ESA DISCOS
+
+Les fiches objet peuvent être enrichies avec [DISCOSweb](https://discosweb.esoc.esa.int), la base de l’ESA (type d’objet, masse, forme, dimensions, section, mission, opérateur, pays, lancement, rentrée). L’appariement se fait par le numéro NORAD (`satno`). Le jeton n’est jamais écrit dans le dépôt.
+
+Deux modes coexistent.
+
+### Catalogue embarqué
+
+Un jeton personnel gratuit se crée dans DISCOSweb (compte Space Debris, page d’accès API). Il sert uniquement à la commande ci-dessous, via la variable d’environnement `DISCOS_TOKEN` :
+
+```bash
+DISCOS_TOKEN="votre-jeton" npm run fetch-discos
+```
+
+Le script interroge `https://discosweb.esoc.esa.int/api/objects` et écrit `public/data/discos.json`. Sans variable, il ne télécharge rien et ne modifie pas le fichier. Reconstruire ensuite l’application pour embarquer le résultat.
+
+### Jeton dans l’interface
+
+Dans le panneau Filtres, section ESA DISCOS, collez le même jeton puis enregistrez. Il est conservé dans le `localStorage` de ce navigateur et n’est envoyé qu’à DISCOSweb. Si le navigateur bloque la requête (CORS), la fiche revient au catalogue embarqué et l’indique clairement. Un jeton refusé produit le même repli.
+
+La ligne de sources de la fiche distingue l’orbite (CelesTrak, propagation SGP4) et les caractéristiques (ESA DISCOS, direct ou embarqué). Citez ESA DISCOS lorsque vous redistribuez ces caractéristiques.
+
 ## Prise en main
 
 - **Glisser** pour orbiter, **défilement** (ou pincement) pour zoomer, **clic droit** pour panoramiquer.

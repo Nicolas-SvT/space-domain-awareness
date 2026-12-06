@@ -75,6 +75,17 @@
             <button type="button" data-preset="geo">GEO</button>
             <button type="button" data-preset="ensemble">Ensemble</button>
           </div>
+          <p class="section-label">ESA DISCOS</p>
+          <p class="help">Jeton personnel optionnel. Il reste dans ce navigateur et n’est pas envoyé ailleurs que vers discosweb.esoc.esa.int.</p>
+          <div class="token-row">
+            <label class="sr" for="discos-token">Jeton DISCOS</label>
+            <input id="discos-token" type="password" autocomplete="off" spellcheck="false" placeholder="Coller un jeton d’accès" />
+            <div class="token-actions">
+              <button id="discos-save" type="button">Enregistrer</button>
+              <button id="discos-clear" type="button">Effacer</button>
+            </div>
+          </div>
+          <p id="discos-settings-status" class="help"></p>
           <p class="help">Glisser : orbiter · défilement : zoom · clic droit : panoramique · clic : fiche objet</p>
         </aside>
 
@@ -101,6 +112,21 @@
             <div><dt>Époque TLE</dt><dd id="v-epoch">—</dd></div>
             <div><dt>COSPAR</dt><dd id="v-cospar">—</dd></div>
           </dl>
+          <p id="panel-sources" class="sources">Orbite · CelesTrak</p>
+          <p class="section-label">Caractéristiques · ESA DISCOS</p>
+          <dl class="facts" id="discos-facts">
+            <div><dt>Type</dt><dd id="d-class">—</dd></div>
+            <div><dt>Masse</dt><dd id="d-mass">—</dd></div>
+            <div><dt>Forme</dt><dd id="d-shape">—</dd></div>
+            <div><dt>Dimensions</dt><dd id="d-dim">—</dd></div>
+            <div><dt>Section</dt><dd id="d-xsec">—</dd></div>
+            <div><dt>Mission</dt><dd id="d-mission">—</dd></div>
+            <div><dt>Opérateur</dt><dd id="d-ops">—</dd></div>
+            <div><dt>Pays</dt><dd id="d-country">—</dd></div>
+            <div><dt>Lancement</dt><dd id="d-launch">—</dd></div>
+            <div><dt>Rentrée</dt><dd id="d-reentry">—</dd></div>
+          </dl>
+          <p id="discos-note" class="note" hidden></p>
           <p id="epoch-note" class="note" hidden></p>
           <div class="panel-actions">
             <label class="check"><input type="checkbox" id="opt-orbit" checked /><span>Orbite inertielle</span></label>

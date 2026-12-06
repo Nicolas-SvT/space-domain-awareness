@@ -1,6 +1,7 @@
 import { formatClock, formatCount, formatDeg, formatEcc, formatEpoch, formatKm, formatLat, formatLon, formatPeriod, formatSpeed } from './format.ts';
 import { cssColor, GROUP_COLOR, GROUP_LABEL, REGIME_COLOR, regimeLabel } from './presentation.ts';
 import { cosparId } from './regime.ts';
+import type { DiscosRecord } from './discos.ts';
 import type { ColorMode, FilterState, GroupId, LiveFix, Regime, SatObject, ViewPreset } from './types.ts';
 import { GROUPS, REGIMES, defaultFilters } from './types.ts';
 
@@ -22,6 +23,8 @@ export interface UiHandlers {
   onClose: () => void;
   onFrame: () => void;
   onPreset: (preset: ViewPreset) => void;
+  onDiscosSave: (token: string) => void;
+  onDiscosClear: () => void;
 }
 
 export class Ui {
@@ -101,6 +104,22 @@ export class Ui {
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-quick]')) {
       button.addEventListener('click', () => this.handlers.onQuick(button.dataset.quick as 'iss' | 'gps'));
     }
+    byId('discos-save').addEventListener('click', () => {
+      const input = byId<HTMLInputElement>('discos-token');
+      const value = input.value.trim();
+      if (!value) {
+        byId('discos-settings-status').textContent = 'Collez un jeton avant d’enregistrer.';
+        return;
+      }
+      input.value = '';
+      byId('discos-settings-status').textContent = 'Jeton enregistré dans ce navigateur uniquement.';
+      this.handlers.onDiscosSave(value);
+    });
+    byId('discos-clear').addEventListener('click', () => {
+      byId<HTMLInputElement>('discos-token').value = '';
+      byId('discos-settings-status').textContent = 'Jeton effacé de ce navigateur.';
+      this.handlers.onDiscosClear();
+    });
 
     const search = byId<HTMLInputElement>('search');
     search.addEventListener('input', () => {
@@ -278,6 +297,39 @@ export class Ui {
     byId('v-apo').textContent = formatKm(apogee);
   }
 
+  setDiscosStored(stored: boolean): void {
+    if (!byId('discos-settings-status').textContent) {
+      byId('discos-settings-status').textContent = stored
+        ? 'Un jeton est déjà enregistré dans ce navigateur.'
+        : 'Aucun jeton enregistré. Le fichier embarqué est utilisé.';
+    }
+  }
+
+  setDiscos(record: DiscosRecord | null, mode: 'direct' | 'embarqué' | 'absent' | 'pending', message: string | null): void {
+    const source = byId('panel-sources');
+    const modeLabel = mode === 'direct'
+      ? 'ESA DISCOS (direct)'
+      : mode === 'embarqué'
+        ? 'ESA DISCOS (catalogue embarqué)'
+        : mode === 'pending'
+          ? 'ESA DISCOS (interrogation…)'
+          : 'ESA DISCOS (non disponible)';
+    source.textContent = `Orbite · CelesTrak · caractéristiques · ${modeLabel}`;
+    const note = byId('discos-note');
+    note.hidden = !message;
+    note.textContent = message ?? '';
+    text('d-class', record ? classLabel(record.objectClass) : null);
+    text('d-mass', record?.massKg != null ? massLabel(record.massKg) : null);
+    text('d-shape', record?.shape ?? null);
+    text('d-dim', record ? dimensionsLabel(record) : null);
+    text('d-xsec', record ? crossSectionLabel(record) : null);
+    text('d-mission', record?.mission ?? null);
+    text('d-ops', record && record.operators.length ? record.operators.join(', ') : null);
+    text('d-country', record && record.countries.length ? record.countries.join(', ') : null);
+    text('d-launch', record ? launchLabel(record) : null);
+    text('d-reentry', record ? (record.reentryEpoch ?? 'Aucune rentrée enregistrée') : null);
+  }
+
   closePanel(): void {
     byId('panel').hidden = true;
   }
@@ -315,6 +367,55 @@ export class Ui {
     this.activeResult = next;
     this.setResults(this.hits);
   }
+}
+
+const CLASS_FR: Record<string, string> = {
+  Payload: 'Charge utile',
+  'Rocket Body': 'Corps de lanceur',
+  'Rocket Debris': 'Débris de lanceur',
+  Debris: 'Débris',
+  'Mission Related Object': 'Objet lié à la mission',
+  Unknown: 'Inconnu',
+};
+
+function massLabel(kg: number): string {
+  const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: kg >= 100 ? 0 : 2 });
+  return `${fmt.format(kg)} kg`;
+}
+
+function classLabel(value: string | null): string | null {
+  if (!value) return null;
+  return CLASS_FR[value] ?? value;
+}
+
+function dimensionsLabel(record: DiscosRecord): string | null {
+  const metres = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+  const parts: string[] = [];
+  if (record.diameterM != null) parts.push(`Ø ${metres.format(record.diameterM)} m`);
+  const box = [record.lengthM, record.widthM, record.heightM, record.depthM].filter(
+    (value): value is number => value != null,
+  );
+  if (box.length) parts.push(`${box.map((value) => metres.format(value)).join(' × ')} m`);
+  if (record.spanM != null) parts.push(`envergure ${metres.format(record.spanM)} m`);
+  return parts.length ? parts.join(' · ') : null;
+}
+
+function crossSectionLabel(record: DiscosRecord): string | null {
+  const area = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+  if (record.xSectAvgM2 == null && record.xSectMinM2 == null && record.xSectMaxM2 == null) return null;
+  const average = record.xSectAvgM2 != null ? `${area.format(record.xSectAvgM2)} m²` : '—';
+  const min = record.xSectMinM2 != null ? area.format(record.xSectMinM2) : '—';
+  const max = record.xSectMaxM2 != null ? area.format(record.xSectMaxM2) : '—';
+  return `${average} (min ${min} · max ${max})`;
+}
+
+function launchLabel(record: DiscosRecord): string | null {
+  const parts = [record.launchDate, record.launchVehicle, record.launchSite].filter((value): value is string => Boolean(value));
+  return parts.length ? parts.join(' · ') : null;
+}
+
+function text(id: string, value: string | null): void {
+  byId(id).textContent = value && value.trim() ? value : '—';
 }
 
 function byId<T extends HTMLElement = HTMLElement>(id: string): T {
