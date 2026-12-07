@@ -3,9 +3,12 @@ import type { SatRec } from 'satellite.js';
 import {
   CELESTRAK_MIN_INTERVAL_MS,
   CELESTRAK_USER_AGENT,
+  ORBIT_MANIFEST_PATH,
   ORBIT_SOURCES,
   celestrakGroupUrl,
   mergeTleGroups,
+  orbitStaticPath,
+  readOrbitManifest,
   readOrbitPayload,
 } from './orbits.ts';
 import { elementsFromSatrec } from './regime.ts';
@@ -97,6 +100,23 @@ async function loadGroups(
   };
 }
 
+/** Groupes écrits au build. Échoue si le manifeste manque, pour laisser l’instantané s’afficher. */
+export async function loadFromStatic(timeoutMs = 20000): Promise<CatalogFile> {
+  const manifestResponse = await fetch(asset(ORBIT_MANIFEST_PATH), { signal: AbortSignal.timeout(timeoutMs) });
+  if (!manifestResponse.ok) throw new Error(`manifeste orbital (${manifestResponse.status})`);
+  const manifest = readOrbitManifest(await manifestResponse.json());
+  if (!manifest) throw new Error('manifeste orbital inattendu');
+  const wanted = new Set(manifest.groups);
+  return loadGroups(async (source) => {
+    if (!wanted.has(source.group)) throw new Error('groupe absent');
+    const response = await fetch(asset(orbitStaticPath(source.group)), { signal: AbortSignal.timeout(timeoutMs) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const payload = readOrbitPayload(await response.json());
+    if (!payload || payload.group !== source.group) throw new Error('réponse inattendue');
+    return { text: payload.tle, fetched: payload.fetched };
+  }, { full: 'CelesTrak GP (fichier)', partial: 'CelesTrak GP (fichier partiel)' });
+}
+
 /** Copie CDN partagée. Échoue si le point d’accès est absent, pour laisser le repli s’appliquer. */
 export async function loadFromApi(timeoutMs = 20000): Promise<CatalogFile> {
   return loadGroups(async (source) => {
@@ -119,10 +139,12 @@ export async function loadLive(timeoutMs = 20000): Promise<CatalogFile> {
 }
 
 /**
- * Production : le point d’accès, puis l’instantané déjà affiché.
- * Développement : le point d’accès, sinon CelesTrak direct.
+ * Pages (`VITE_DATA_SOURCE=static`) : fichiers générés au build.
+ * Autres hôtes : le point d’accès, puis l’instantané déjà affiché.
+ * Développement sans Pages : le point d’accès, sinon CelesTrak direct.
  */
 export async function loadPublished(timeoutMs = 20000): Promise<CatalogFile> {
+  if (import.meta.env.VITE_DATA_SOURCE === 'static') return loadFromStatic(timeoutMs);
   try {
     return await loadFromApi(timeoutMs);
   } catch (error) {

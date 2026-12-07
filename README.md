@@ -38,6 +38,22 @@ Le dépôt Origin est privé. Dans Vercel, importez-le via la connexion Git à O
 
 Aucune variable d’environnement n’est nécessaire pour un site à la racine. Le framework attendu est Vite. Un push sur la branche par défaut redéploie le site. Pour un sous-chemin, voir ci-dessous.
 
+Sans `VITE_DATA_SOURCE`, ce build interroge `/api/orbits` et `/api/launches`. C’est le mode des hébergements avec fonctions (Vercel, Scaleway).
+
+## GitHub Pages
+
+Le site de revue est [https://nicolas-svt.github.io/space-domain-awareness/](https://nicolas-svt.github.io/space-domain-awareness/). Pages ne sert pas de fonctions. Le build dédié fixe le sous-chemin et le mode statique :
+
+```bash
+npm run build:pages
+```
+
+Cela vaut `BASE_PATH=/space-domain-awareness/` et `VITE_DATA_SOURCE=static`. Le navigateur lit alors `data/orbits/<groupe>.json` et `data/upcoming.json`, produits au moment du build. Il n’appelle pas `/api/*`. Si ces fichiers manquent, l’instantané `catalog.json` et les lancements embarqués restent affichés.
+
+Le workflow `.github/workflows/pages.yml` construit et publie à chaque push sur `main`, et toutes les 6 heures. Le passage horaire ne contacte CelesTrak qu’une fois par groupe, et Launch Library 2 qu’une fois, et seulement lorsque l’instantané a plus de 4 heures. Un cache d’actions évite qu’un second push rapproché recommence ces appels.
+
+Le lundi, le même workflow met à jour les instantanés GCAT. DISCOS n’est téléchargé que si le secret d’actions `DISCOS_TOKEN` est défini. Sans ce secret, l’étape ne modifie pas `discos.json` et le déploiement continue.
+
 ## Sous-domaine orbites.jns.capital
 
 Cible : `https://orbites.jns.capital`, projet Vercel, puis une page du site Lovable qui embarque le visualiseur.

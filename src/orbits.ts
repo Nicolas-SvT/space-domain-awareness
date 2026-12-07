@@ -46,6 +46,29 @@ export function celestrakGroupUrl(group: string): string {
   return `https://celestrak.org/NORAD/elements/gp.php?GROUP=${encodeURIComponent(group)}&FORMAT=tle`;
 }
 
+/** Fichier statique d’un groupe, servi à la place de `/api/orbits?group=`. */
+export function orbitStaticPath(group: string): string {
+  return `data/orbits/${group}.json`;
+}
+
+export const ORBIT_MANIFEST_PATH = 'data/orbits.json';
+
+export interface OrbitManifest {
+  mode: 'groups';
+  groups: string[];
+  fetched: string;
+}
+
+export function readOrbitManifest(value: unknown): OrbitManifest | null {
+  if (!value || typeof value !== 'object') return null;
+  const record = value as Record<string, unknown>;
+  if (record.mode !== 'groups' || !Array.isArray(record.groups) || record.groups.length === 0) return null;
+  const groups = record.groups.filter((group): group is string => typeof group === 'string' && isOrbitGroup(group));
+  if (groups.length !== record.groups.length) return null;
+  if (typeof record.fetched !== 'string' || Number.isNaN(Date.parse(record.fetched))) return null;
+  return { mode: 'groups', groups, fetched: record.fetched };
+}
+
 export function orbitCacheHeaders(cache: 'public' | 'none'): Record<string, string> {
   if (cache === 'none') return { 'Cache-Control': 'no-store' };
   const shared = `public, s-maxage=${ORBIT_S_MAXAGE_SEC}, stale-while-revalidate=${ORBIT_SWR_SEC}`;

@@ -12,6 +12,8 @@
     "fetch-discos": "node --experimental-strip-types scripts/fetch-discos.ts",
     "fetch-gcat": "node --experimental-strip-types scripts/fetch-gcat.ts",
     "fetch-launches": "node --experimental-strip-types scripts/fetch-launches.ts",
+    "fetch-pages-data": "node --experimental-strip-types scripts/fetch-pages-data.ts",
+    "build:pages": "BASE_PATH=/space-domain-awareness/ VITE_DATA_SOURCE=static npm run build",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json"
   },

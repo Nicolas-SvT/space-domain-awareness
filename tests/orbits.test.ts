@@ -9,6 +9,8 @@ import {
   mergeTleGroups,
   orbitCacheHeaders,
   orbitProxyResult,
+  orbitStaticPath,
+  readOrbitManifest,
   readOrbitPayload,
 } from '../src/orbits.ts';
 
@@ -43,6 +45,18 @@ test('un TLE valide est mis en cache CDN, une erreur ne l’est pas', () => {
   const down = orbitProxyResult({ group: 'active', extraParams: false, upstreamStatus: 503, body: SAMPLE, now });
   assert.equal(down.status, 502);
   assert.equal(down.cache, 'none');
+});
+
+test('le manifeste statique ne liste que les groupes du visualiseur', () => {
+  assert.equal(orbitStaticPath('active'), 'data/orbits/active.json');
+  const manifest = readOrbitManifest({
+    mode: 'groups',
+    groups: ['active', 'stations'],
+    fetched: '2026-12-07T12:00:00.000Z',
+  });
+  assert.deepEqual(manifest?.groups, ['active', 'stations']);
+  assert.equal(readOrbitManifest({ mode: 'groups', groups: ['starlink'], fetched: '2026-12-07T12:00:00.000Z' }), null);
+  assert.equal(readOrbitManifest({ mode: 'snapshot', groups: ['active'], fetched: '2026-12-07T12:00:00.000Z' }), null);
 });
 
 test('la charge utile du cache se relit', () => {

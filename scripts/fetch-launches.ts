@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { launchingState, monthIndex, siteOperator } from '../src/blocs.ts';
 import { columnIndex, parseTsv } from '../src/gcat.ts';
 import type { LaunchFile, LaunchSite, UpcomingLaunch } from '../src/launches.ts';
-import { parseUpcoming } from '../src/upcoming.ts';
+import { LL2_UPCOMING_URL, parseUpcoming } from '../src/upcoming.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const outPath = join(root, 'public', 'data', 'launches.json');
@@ -197,7 +197,7 @@ async function main(): Promise<void> {
 
   let upcoming: UpcomingLaunch[] = [];
   try {
-    const live = await download('https://ll.thespacedevs.com/2.2.0/launch/upcoming/?mode=detailed&limit=15');
+    const live = await download(LL2_UPCOMING_URL);
     upcoming = parseUpcoming(JSON.parse(live));
     console.log(`LL2 : ${upcoming.length} lancements annoncés`);
   } catch (error) {

@@ -8,6 +8,7 @@ import { BLOC_COLOR, monthIndex } from './blocs.ts';
 import { LaunchColumns } from './columns.ts';
 import { EMPTY_GCAT, type GcatFile } from './gcat.ts';
 import { EMPTY_LAUNCHES, aggregate, type LaunchFile, type UpcomingLaunch } from './launches.ts';
+import { UPCOMING_STATIC_PATH, readUpcomingPayload } from './upcoming.ts';
 import { DensityShells } from './shells.ts';
 import { isEmbedSearch } from './deploy.ts';
 import { RE_KM, SIDEREAL_DAY_S, eciToThree } from './coords.ts';
@@ -693,10 +694,12 @@ async function loadLaunches(): Promise<void> {
     launches = EMPTY_LAUNCHES;
   }
   try {
-    const live = await fetch(new URL('/api/launches', window.location.origin), { signal: AbortSignal.timeout(8000) });
+    const live = import.meta.env.VITE_DATA_SOURCE === 'static'
+      ? await fetch(asset(UPCOMING_STATIC_PATH), { signal: AbortSignal.timeout(8000) })
+      : await fetch(new URL('/api/launches', window.location.origin), { signal: AbortSignal.timeout(8000) });
     if (live.ok) {
-      const payload = (await live.json()) as { upcoming?: UpcomingLaunch[] };
-      if (payload.upcoming?.length) upcoming = payload.upcoming;
+      const payload = readUpcomingPayload(await live.json());
+      if (payload?.upcoming.length) upcoming = payload.upcoming;
     }
   } catch {
     // L’instantané embarqué couvre les lancements annoncés.

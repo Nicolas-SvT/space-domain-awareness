@@ -3,3 +3,9 @@ dist
 .DS_Store
 *.local
 .vite
+.env
+.env.*
+data-cache/
+public/data/orbits/
+public/data/orbits.json
+public/data/upcoming.json

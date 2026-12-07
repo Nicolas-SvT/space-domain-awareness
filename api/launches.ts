@@ -4,12 +4,10 @@
  *
  *   GET /api/launches
  */
-import { parseUpcoming } from '../src/upcoming.ts';
+import { LL2_UPCOMING_URL, LL2_USER_AGENT, parseUpcoming } from '../src/upcoming.ts';
 
 export const maxDuration = 20;
 
-const UPCOMING = 'https://ll.thespacedevs.com/2.2.0/launch/upcoming/?mode=detailed&limit=15';
-const UA = 'sda-visualizer/1.0 (JNS public non-commercial visualizer)';
 const SHARED = 'public, s-maxage=21600, stale-while-revalidate=21600';
 
 interface ApiRequest {
@@ -35,7 +33,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     return;
   }
   try {
-    const upstream = await fetch(UPCOMING, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
+    const upstream = await fetch(LL2_UPCOMING_URL, { headers: { 'User-Agent': LL2_USER_AGENT, Accept: 'application/json' } });
     if (!upstream.ok) {
       res.setHeader('Cache-Control', 'no-store');
       res.status(502).json({ error: 'Launch Library indisponible' });
